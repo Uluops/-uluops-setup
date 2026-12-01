@@ -4,6 +4,21 @@ All notable changes to `@uluops/setup` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-01
+
+### Changed
+
+- **Pins moved to the current published servers** (bump rule, `src/lib/mcp-packages.ts`):
+
+  | Pin | 0.22.0 | 0.23.0 | What a re-run picks up |
+  |---|---|---|---|
+  | `@uluops/ops-mcp` (tracker MCP) | 0.35.0 | **0.37.0** | `save_run` no longer defaults `timestamp`, so a retry of identical input deduplicates; `merged` is no longer settable through the status tools (the server always refused it); a warning when run-level artifacts reach no `review` agent; run artifacts and the writer stamp (0.36.0); ops-sdk 7.4.2 |
+  | `@uluops/registry-mcp` | 0.18.2 | **0.19.0** | `retranslate_definition` loses `force` (it did nothing); `fork_definition` takes `display_name`; `update_definition` and `update_and_publish` create the requested version and refuse a published one by name; every tool input field is described; registry-sdk 0.64.5, sdk-core 0.23.0 |
+
+  Both servers also move `cross-spawn` to 7.1.2 (GHSA-ghv9-86vm-4v8m) and raise their `hono` overrides to patched versions. Each server's CHANGELOG has the full list, including the behaviour changes above. Re-run setup to refresh existing configs, then restart the affected MCP connections.
+- **Codex read-tool seeds re-checked against the new pins, unchanged.** `TRACKER_READ_TOOLS` (33) and `REGISTRY_READ_TOOLS` (32) equal the `sideEffects: 'read'` set in each pinned server's published `dist/config/tool-registry.js` (55 and 44 tools).
+- README's version line named setup 0.21.0 and agent-metrics 0.13.1 after 0.22.0 had moved agent-metrics to 0.14.0; it now names the current versions.
+
 ## [0.22.0] - 2026-11-27
 
 ### Added
