@@ -162,8 +162,10 @@ npx @uluops/setup [options]
   --local-defs         Copy definitions into <project root>/uluops/<harness>/
                        instead of the harness's home directory (see below). A
                        re-run without this flag keeps a harness's recorded
-                       location. There is no flag to move back: uninstall that
-                       harness and install again.
+                       location.
+  --no-local-defs      Install definitions into the harness's home directory,
+                       moving a harness recorded with --local-defs back (the
+                       old project folder is left in place and reported).
   --shell              Write API key export to shell profile
   --with-cli           Install @uluops/cli globally (skip prompt)
   --no-cli             Skip @uluops/cli install (skip prompt)
@@ -304,7 +306,7 @@ npx @uluops/setup --with-cli --with-agent-metrics-cli
 
 Re-running `npx @uluops/setup` is designed to be safe to repeat:
 
-- **A re-run without `--scope` / `--local-defs` keeps each harness where it was installed** (the scope the manifest recorded for it); a harness not yet in the manifest gets the defaults (global). An explicit `--scope` moves the MCP config — setup then warns that the entries in the old file were left in place.
+- **A re-run without `--scope` / `--local-defs` / `--no-local-defs` keeps each harness where it was installed** (the scope the manifest recorded for it); a harness not yet in the manifest gets the defaults (global). An explicit `--scope` moves the MCP config — setup then warns that the entries in the old file were left in place.
 - Unchanged files are skipped (content hash comparison)
 - Updated files are overwritten
 - Definitions no longer shipped are cleaned up

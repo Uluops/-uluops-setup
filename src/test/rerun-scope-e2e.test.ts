@@ -32,4 +32,25 @@ describe("CLI: a flagless re-run keeps a local install local (real process, thro
       await rm(sb.home, { recursive: true, force: true });
     }
   }, 120_000);
+
+  it("--no-local-defs moves definitions recorded as local back to the harness home", async () => {
+    const sb = await makeSandbox([".claude"]);
+    sb.env["ULUOPS_PROJECT_ROOT"] = sb.home;
+    try {
+      const first = runCliPiped(sb, [...common, "--local-defs"]);
+      expect(first.status).toBe(0);
+      await expect(access(join(sb.home, "uluops", "claude-code"))).resolves.toBeUndefined();
+
+      const kept = runCliPiped(sb, common); // neither flag: stays local
+      expect(kept.status).toBe(0);
+      expect(kept.out).toContain("Keeping the recorded install location");
+
+      const back = runCliPiped(sb, [...common, "--no-local-defs"]);
+      expect(back.status).toBe(0);
+      expect(back.out).not.toContain("Keeping the recorded install location");
+      await expect(access(join(sb.home, ".claude", "agents"))).resolves.toBeUndefined();
+    } finally {
+      await rm(sb.home, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

@@ -75,6 +75,10 @@ async function main(): Promise<void> {
       "Copy agents/commands/skills into <project root>/uluops/<harness>/ instead of the harness home. A re-run without this flag keeps a harness's recorded location.",
       false,
     )
+    .option(
+      "--no-local-defs",
+      "Install agents/commands/skills into the harness home, moving a harness recorded with --local-defs back. The old project tree is left in place and reported.",
+    )
     .option("--shell", "Write API key export to shell profile", false)
     .option(
       "--with-cli",
@@ -196,8 +200,10 @@ async function main(): Promise<void> {
         ? "local"
         : "global"
       : undefined;
+  // Three states: --local-defs (true), --no-local-defs (false), neither
+  // (undefined: keep each harness's recorded location).
   const localDefs =
-    program.getOptionValueSource("localDefs") === "cli" ? true : undefined;
+    program.getOptionValueSource("localDefs") === "cli" ? opts.localDefs : undefined;
 
   // Resolve harness selection through the pure selection module so the
   // matrix of (--harness, --all-detected, detection count, TTY) lives in
