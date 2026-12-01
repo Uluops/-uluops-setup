@@ -188,3 +188,33 @@ describe("resolveUninstallFilter — edge cases", () => {
     ).toBeNull();
   });
 });
+
+describe("resolveUninstallFilter — aliases resolve like install does (F-1)", () => {
+  it("--harness claude matches a manifest holding claude-code", () => {
+    expect(
+      resolveUninstallFilter(
+        input({ harnessArg: "claude", harnessFromCli: true, manifestHarnesses: ["claude-code", "codex"] }),
+      ),
+    ).toEqual(["claude-code"]);
+  });
+
+  it("every advertised alias resolves (claude, oc, gemini), mixed with canonical names, de-duplicated", () => {
+    expect(
+      resolveUninstallFilter(
+        input({
+          harnessArg: "claude, oc,gemini,claude-code",
+          harnessFromCli: true,
+          manifestHarnesses: ["claude-code", "opencode", "gemini-cli", "codex"],
+        }),
+      ),
+    ).toEqual(["claude-code", "opencode", "gemini-cli"]);
+  });
+
+  it("an alias for a harness NOT in the manifest still fails, naming what the user typed", () => {
+    expect(() =>
+      resolveUninstallFilter(
+        input({ harnessArg: "oc", harnessFromCli: true, manifestHarnesses: ["claude-code"] }),
+      ),
+    ).toThrow(/Unknown harness in --harness filter: oc\. Manifest contains: claude-code/);
+  });
+});

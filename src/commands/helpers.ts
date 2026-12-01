@@ -62,6 +62,12 @@ async function shouldPromptForAccount(opts: {
   return true;
 }
 
+/**
+ * Stands in for the key a signup would mint during a dry run. It is stamped
+ * into in-memory config only (a dry run writes nothing) and never sent.
+ */
+const DRY_RUN_KEY_PLACEHOLDER = "ulr_dry-run-would-be-minted-at-signup";
+
 /** Resolve API key via flag, env, file, signup, or interactive prompt. Returns env detection + key. */
 export async function initContext(opts: {
   apiKey?: string;
@@ -89,7 +95,18 @@ export async function initContext(opts: {
 
   let credsSource: "signup" | "flag" | "prompt" = "flag";
   try {
-    if (creatingAccount) {
+    if (creatingAccount && opts.dryRun) {
+      // A dry run changes nothing — and signup is not reversible: it
+      // creates an account and mints a key we would not persist (a later
+      // real run then answers "Email already registered"). Describe it,
+      // prompt for nothing, call nothing (consumer-validate run #39,
+      // wittgenstein F-2).
+      info(
+        "Would create your UluOps account (email and password prompts, then POST /auth/register and /auth/keys) — skipped in a dry run; no account or key was created",
+      );
+      apiKey = DRY_RUN_KEY_PLACEHOLDER;
+      credsSource = "signup";
+    } else if (creatingAccount) {
       if (isNonInteractive(opts)) {
         // Signup asks for an email and a password; with --yes or no TTY
         // nothing may prompt, so it cannot run. Say so rather than hang or
@@ -317,7 +334,11 @@ export async function configureMetricsStep(
       process.env["HOME"] ?? "",
       "~",
     );
-    ok(`Agent metrics → ${toolPath}/ (${parts.join(", ")})`);
+    ok(
+      opts.dryRun
+        ? `Would configure agent metrics → ${toolPath}/ (${parts.join(", ")})`
+        : `Agent metrics → ${toolPath}/ (${parts.join(", ")})`,
+    );
     // Disclosure, not decoration: the hook captures execution metadata to a
     // LOCAL buffer and sends nothing itself — say so where it's installed.
     info(
@@ -331,7 +352,11 @@ export async function configureMetricsStep(
     // keeping-prior-record note — do not follow it with a message that
     // misnames the cause (tool files may well have copied).
   } else {
-    warn("Agent metrics hook not configured (tool files not found)");
+    warn(
+      opts.dryRun
+        ? "Agent metrics hook would not be configured (tool files not found)"
+        : "Agent metrics hook not configured (tool files not found)",
+    );
   }
   return res;
 }

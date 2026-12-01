@@ -16,6 +16,14 @@
  *     they expect (fail fast, don't pretend to uninstall a no-op)
  */
 
+import { resolveHarnessName } from "../harnesses/index.js";
+
+/**
+ * Thrown for an invalid uninstall filter (an explicit --harness together
+ * with --all-detected, or a harness that is not in the manifest). Raised
+ * before anything is removed; runUninstall prints the message and sets exit
+ * code 1.
+ */
 export class UninstallFilterError extends Error {
   constructor(message: string) {
     super(message);
@@ -78,8 +86,15 @@ export function resolveUninstallFilter(
   // harness the user never installed should fail fast — silently
   // skipping would let `--uninstall --harness claude-coed` succeed with
   // zero work and the user thinking they uninstalled something.
+  // Resolve aliases first, through the same resolution install uses
+  // (`--harness claude` → claude-code); comparing the raw token made
+  // `--uninstall --harness claude` fail against a manifest holding
+  // claude-code (consumer-validate run #39, wittgenstein F-1). Install's
+  // getProfile adds environment checks we must not trigger here, so only the
+  // name resolution is shared.
+  const resolved = requested.map(resolveHarnessName);
   const unknown = requested.filter(
-    (n) => !input.manifestHarnesses.includes(n),
+    (_n, i) => !input.manifestHarnesses.includes(resolved[i]!),
   );
   if (unknown.length > 0) {
     const listed = input.manifestHarnesses.length > 0
@@ -91,5 +106,6 @@ export function resolveUninstallFilter(
     );
   }
 
-  return requested;
+  // De-duplicated: `claude,claude-code` names one harness.
+  return [...new Set(resolved)];
 }

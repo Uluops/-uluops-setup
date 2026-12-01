@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { printSetupSummary, maskKey } from "../lib/display.js";
+import { printSetupSummary } from "../lib/display.js";
 import type { PerHarnessResult } from "../commands/per-harness.js";
 import type { HarnessProfile } from "../harnesses/index.js";
 
@@ -85,7 +85,7 @@ function declinedResult(name: string, displayName: string): PerHarnessResult {
 
 describe("printSetupSummary — empty input", () => {
   it("no-ops when results is empty (runSetup short-circuits before calling)", async () => {
-    await printSetupSummary({ results: [], apiKey: "ulr_test_xxxxxxxxx" });
+    await printSetupSummary({ results: [] });
     expect(captured).toEqual([]);
   });
 });
@@ -98,7 +98,6 @@ describe("printSetupSummary — single-harness ok (regression baseline)", () => 
     // I/O (printAgentList reads the asset directory).
     await printSetupSummary({
       results: [okResult("opencode", "OpenCode", { agents: 23 })],
-      apiKey: "ulr_test_xxxxxxxxx",
     });
     const out = output();
     expect(out).toContain("Setup complete!");
@@ -106,9 +105,10 @@ describe("printSetupSummary — single-harness ok (regression baseline)", () => 
     expect(out).toContain("23 agents");
     // Single-harness should NOT emit per-harness section labels like "[OpenCode] installed"
     expect(out).not.toMatch(/\[OpenCode\] installed/);
-    // API key reminder (masked — maskKey preserves the last 4 chars)
-    expect(out).toMatch(/\*{4,}xxxx/);
-    expect(out).toContain("ULUOPS_API_KEY");
+    // Key guidance: where the key lives, not a masked export to copy.
+    expect(out).toContain("~/.uluops/credentials.json");
+    expect(out).not.toMatch(/export ULUOPS_API_KEY/);
+    expect(out).not.toMatch(/\*{4,}/);
     // Restart instruction
     expect(out).toMatch(/Restart OpenCode/);
   });
@@ -118,7 +118,6 @@ describe("printSetupSummary — single-harness declined", () => {
   it("prints 'Setup skipped' header, no restart line", async () => {
     await printSetupSummary({
       results: [declinedResult("opencode", "OpenCode")],
-      apiKey: "ulr_test_xxxxxxxxx",
     });
     const out = output();
     expect(out).toContain("Setup skipped");
@@ -133,7 +132,6 @@ describe("printSetupSummary — single-harness failed", () => {
   it("prints 'Setup failed' header with error message", async () => {
     await printSetupSummary({
       results: [failedResult("opencode", "OpenCode", "EACCES on opencode.json")],
-      apiKey: "ulr_test_xxxxxxxxx",
     });
     const out = output();
     expect(out).toContain("Setup failed");
@@ -150,7 +148,6 @@ describe("printSetupSummary — multi-harness all ok", () => {
         okResult("opencode", "OpenCode", { agents: 23 }),
         okResult("codex", "Codex", { agents: 23, skills: 1 }),
       ],
-      apiKey: "ulr_test_xxxxxxxxx",
     });
     const out = output();
     expect(out).toContain("Setup complete:");
@@ -173,7 +170,6 @@ describe("printSetupSummary — multi-harness mixed (ok + failed + declined)", (
         failedResult("opencode", "OpenCode", "EACCES", undefined),
         declinedResult("codex", "Codex"),
       ],
-      apiKey: "ulr_test_xxxxxxxxx",
     });
     const out = output();
     expect(out).toContain("Setup finished:");
@@ -200,7 +196,6 @@ describe("printSetupSummary — multi-harness with partial entry", () => {
         okResult("claude-code", "Claude Code", { agents: 23 }),
         failedResult("opencode", "OpenCode", "mkdir: EACCES", "agents"),
       ],
-      apiKey: "ulr_test_xxxxxxxxx",
     });
     const out = output();
     expect(out).toMatch(/\[OpenCode\] partial — failed at "agents": mkdir: EACCES/);
@@ -215,24 +210,12 @@ describe("printSetupSummary — multi-harness all declined", () => {
         declinedResult("claude-code", "Claude Code"),
         declinedResult("codex", "Codex"),
       ],
-      apiKey: "ulr_test_xxxxxxxxx",
     });
     const out = output();
     expect(out).toContain("Setup finished:");
     expect(out).toContain("0 installed");
     expect(out).toContain("2 declined");
     expect(out).not.toMatch(/Restart/);
-  });
-});
-
-describe("maskKey", () => {
-  it("masks all but the last 4 characters of a typical API key", () => {
-    expect(maskKey("ulr_1234567890abcd")).toMatch(/^\*+abcd$/);
-  });
-
-  it("returns '****' for empty or sub-5-character input", () => {
-    expect(maskKey("")).toBe("****");
-    expect(maskKey("abcd")).toBe("****");
   });
 });
 
@@ -243,7 +226,6 @@ describe("printSetupSummary — re-run hints keep this run's scope", () => {
         okResult("claude-code", "Claude Code", { agents: 23 }),
         failedResult("opencode", "OpenCode", "EACCES", undefined),
       ],
-      apiKey: "ulr_test_xxxxxxxxx",
       scope: { mcpScope: "local", defsScope: "local" },
     });
     const out = output();
@@ -261,7 +243,6 @@ describe("printSetupSummary — per-harness scopes", () => {
         okResult("claude-code", "Claude Code", { agents: 23 }),
         okResult("opencode", "OpenCode", { agents: 23 }),
       ],
-      apiKey: "ulr_test_xxxxxxxxx",
       scopes: {
         "claude-code": { mcpScope: "local", defsScope: "local" },
         opencode: { mcpScope: "global", defsScope: "global" },
@@ -271,5 +252,56 @@ describe("printSetupSummary — per-harness scopes", () => {
     expect(out).toContain("npx @uluops/setup --harness claude-code --scope local --local-defs");
     expect(out).toContain("npx @uluops/setup --harness opencode");
     expect(out).not.toContain("--harness claude-code,opencode");
+  });
+});
+
+describe("printSetupSummary — key guidance and failure", () => {
+  it("a failed run prints no key guidance (nothing was installed)", async () => {
+    await printSetupSummary({
+      results: [failedResult("claude-code", "Claude Code", "Could not read /home/x/.claude.json", undefined)],
+    });
+    const out = output();
+    expect(out).toContain("Setup failed");
+    expect(out).not.toContain("For SDK/CLI usage");
+    expect(out).not.toContain("credentials.json");
+    expect(out).not.toMatch(/export ULUOPS_API_KEY/);
+    expect(out).not.toMatch(/Restart/);
+  });
+
+  it("says --shell wrote the export when it did, instead of telling the user to add it", async () => {
+    await printSetupSummary({
+      results: [okResult("opencode", "OpenCode", { agents: 23 })],
+      shellModified: true,
+    });
+    const out = output();
+    expect(out).toContain("ULUOPS_API_KEY was added to your shell profile");
+    expect(out).not.toMatch(/add to your shell profile/);
+  });
+});
+
+describe("printSetupSummary — dry run", () => {
+  it("says it was a dry run: no 'Setup complete', no restart, no key guidance", async () => {
+    await printSetupSummary({
+      results: [okResult("opencode", "OpenCode", { agents: 23 })],
+      dryRun: true,
+    });
+    const out = output();
+    expect(out).toContain("Dry run complete");
+    expect(out).toContain("nothing was changed");
+    expect(out).not.toContain("Setup complete!");
+    expect(out).not.toMatch(/Restart/);
+    expect(out).not.toContain("credentials.json");
+    expect(out).toContain("without --dry-run");
+  });
+
+  it("multi-harness dry run says 'would install'", async () => {
+    await printSetupSummary({
+      results: [okResult("opencode", "OpenCode", { agents: 23 }), okResult("codex", "Codex", { agents: 23 })],
+      dryRun: true,
+    });
+    const out = output();
+    expect(out).toContain("2 would install");
+    expect(out).toContain("[OpenCode] would install");
+    expect(out).not.toMatch(/\] installed/);
   });
 });

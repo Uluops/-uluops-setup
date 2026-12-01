@@ -498,9 +498,10 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
     try {
       await printSetupSummary({
         results: perHarnessResults,
-        apiKey,
+        shellModified,
         scope: { mcpScope: opts.scope ?? "global", defsScope: opts.localDefs ? "local" : "global" },
         scopes,
+        dryRun: opts.dryRun,
       });
     } catch (err) {
       // A render failure must not invert the run outcome: the install and

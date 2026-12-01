@@ -233,15 +233,28 @@ export async function installMetrics(
 
   let hookConfigured = false;
   const hookJsPath = join(toolDir, "dist", "hook.js");
+  // A dry run copies nothing, so a first install has no hook.js on disk
+  // yet — but a real run would copy it from the bundled package. Ask the
+  // SOURCE in that case, or the dry run reports "tool files not found" for
+  // an install that would have configured the hook (consumer-validate run
+  // #39, dx-validator #2).
   const hookJsExists = await access(hookJsPath).then(
     () => true,
     () => false,
   );
+  const hookJsWouldExist =
+    dryRun &&
+    !hookJsExists &&
+    source !== null &&
+    (await access(join(source.pkgRoot, "dist", "hook.js")).then(
+      () => true,
+      () => false,
+    ));
   if (hookJsExists && !dryRun) {
     const hookCommand = getHookCommand(profile);
     await profile.hooks.install(settingsPath, hookCommand, false);
     hookConfigured = true;
-  } else if (hookJsExists && dryRun) {
+  } else if ((hookJsExists || hookJsWouldExist) && dryRun) {
     hookConfigured = true;
   } else {
     // hook.js absent: the SETTINGS entry may still exist (externally

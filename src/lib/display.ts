@@ -56,13 +56,16 @@ const DIVIDER = `  ${chalk.dim("━".repeat(46))}`;
  */
 export async function printSetupSummary(input: {
   results: PerHarnessResult[];
-  apiKey: string;
+  /** `--shell` wrote ULUOPS_API_KEY to the shell profile this run. */
+  shellModified?: boolean;
   /** Fallback install location, echoed in re-run hints (lib/rerun.ts). */
   scope?: RerunScope;
   /** Each harness's own install location this run (flags, else recorded, else global). */
   scopes?: Record<string, RerunScope>;
+  /** `--dry-run`: nothing was installed, so say that instead of "complete" and "restart". */
+  dryRun?: boolean;
 }): Promise<void> {
-  const { results, apiKey } = input;
+  const { results } = input;
   const scope: RerunScope = input.scope ?? { mcpScope: "global", defsScope: "global" };
   const scopeOf = (name: string): RerunScope => input.scopes?.[name] ?? scope;
 
@@ -85,7 +88,11 @@ export async function printSetupSummary(input: {
   // Header
   if (total === 1) {
     const only = results[0]!;
-    if (only.status === "ok") {
+    if (only.status === "ok" && input.dryRun) {
+      console.log(
+        `  ${chalk.bold("Dry run complete — nothing was changed.")} ${chalk.dim(`(${only.profile.displayName})`)} Would install ${renderCounts(only) || "nothing new"}`,
+      );
+    } else if (only.status === "ok") {
       console.log(
         `  ${chalk.bold("Setup complete!")} ${chalk.dim(`(${only.profile.displayName})`)} ${renderCounts(only)}`,
       );
@@ -99,17 +106,21 @@ export async function printSetupSummary(input: {
       );
     }
   } else {
-    const summaryParts = [`${installed} installed`];
+    const summaryParts = [`${installed} ${input.dryRun ? "would install" : "installed"}`];
     if (failed > 0) summaryParts.push(`${failed} failed`);
     if (declined > 0) summaryParts.push(`${declined} declined`);
     const allOk = failed === 0 && declined === 0;
-    const headerLabel = allOk ? "Setup complete:" : "Setup finished:";
+    const headerLabel = input.dryRun
+      ? "Dry run complete — nothing was changed:"
+      : allOk
+        ? "Setup complete:"
+        : "Setup finished:";
     console.log(
       `  ${chalk.bold(headerLabel)} ${summaryParts.join(", ")} of ${total} harnesses`,
     );
     console.log();
     for (const r of results) {
-      printHarnessLine(r, scopeOf(r.harnessName));
+      printHarnessLine(r, scopeOf(r.harnessName), input.dryRun === true);
     }
   }
   console.log();
@@ -134,23 +145,38 @@ export async function printSetupSummary(input: {
     }
   }
 
-  // API-key reminder — once per run regardless of harness count.
-  const masked = maskKey(apiKey);
-  info("For SDK/CLI usage, add to your shell profile:");
-  info(`  ${chalk.cyan(`export ULUOPS_API_KEY="${masked}"`)}`);
-  console.log();
-  const rerunCmds = rerunCommandsFor(
-    results.map((r) => [r.harnessName, scopeOf(r.harnessName)] as const),
-  );
-  info(
-    rerunCmds.length === 1
-      ? `Run again to update: ${chalk.cyan(rerunCmds[0]!)}`
-      : "Run again to update (harnesses installed with different flags):",
-  );
-  if (rerunCmds.length > 1) {
-    for (const cmd of rerunCmds) info(`  ${chalk.cyan(cmd)}`);
+  // Where the key is — once per run, and only when something installed.
+  // Until 0.23.0 this printed a masked `export ULUOPS_API_KEY="****abcd"`
+  // line as an instruction (unusable as written, and unnecessary: @uluops/cli
+  // and the SDKs read ~/.uluops/credentials.json — steps/auth.ts), even on a
+  // run that had just failed and even when --shell had already written the
+  // export (consumer-validate run #39, wittgenstein F-9, dx-validator #3).
+  if (installed > 0 && !input.dryRun) {
+    if (input.shellModified) {
+      info(
+        "ULUOPS_API_KEY was added to your shell profile (--shell). @uluops/cli and the SDKs also read ~/.uluops/credentials.json.",
+      );
+    } else {
+      info(
+        "@uluops/cli and the SDKs read your key from ~/.uluops/credentials.json — nothing to export. (--shell also writes ULUOPS_API_KEY to your shell profile.)",
+      );
+    }
+    console.log();
   }
-  console.log();
+  if (!input.dryRun) {
+    const rerunCmds = rerunCommandsFor(
+      results.map((r) => [r.harnessName, scopeOf(r.harnessName)] as const),
+    );
+    info(
+      rerunCmds.length === 1
+        ? `Run again to update: ${chalk.cyan(rerunCmds[0]!)}`
+        : "Run again to update (harnesses installed with different flags):",
+    );
+    if (rerunCmds.length > 1) {
+      for (const cmd of rerunCmds) info(`  ${chalk.cyan(cmd)}`);
+    }
+    console.log();
+  }
 
   console.log(DIVIDER);
   console.log();
@@ -160,7 +186,14 @@ export async function printSetupSummary(input: {
   // installed (all declined / all failed pre-MCP) — there's nothing to
   // restart.
   const restartTargets = results.filter((r) => r.status === "ok");
-  if (restartTargets.length > 0) {
+  if (input.dryRun) {
+    // Nothing was installed, so there is nothing to restart and the
+    // re-run line above is the way to do it for real.
+    console.log(
+      `  ${chalk.bold("This was a dry run. Run the same command without --dry-run to install.")}`,
+    );
+    console.log();
+  } else if (restartTargets.length > 0) {
     const names = restartTargets.map((r) => r.profile.displayName).join(", ");
     const verb = restartTargets.length === 1 ? "Restart" : "Restart each of";
     console.log(`  ${chalk.yellow.bold(`${verb} ${names} to load agents.`)}`);
@@ -168,12 +201,12 @@ export async function printSetupSummary(input: {
   }
 }
 
-function printHarnessLine(r: PerHarnessResult, scope: RerunScope): void {
+function printHarnessLine(r: PerHarnessResult, scope: RerunScope, dryRun: boolean): void {
   const label = chalk.bold(`[${r.profile.displayName}]`);
   switch (r.status) {
     case "ok": {
       const counts = renderCounts(r);
-      console.log(`  ${chalk.green("✓")} ${label} installed ${counts}`);
+      console.log(`  ${chalk.green("✓")} ${label} ${dryRun ? "would install" : "installed"} ${counts}`);
       return;
     }
     case "failed": {
@@ -209,13 +242,6 @@ function renderCounts(r: PerHarnessResult): string {
   if (skills > 0) parts.push(`${skills} skills`);
   if (r.metricsResult?.hookConfigured) parts.push("metrics");
   return parts.length > 0 ? `(${parts.join(" · ")})` : "";
-}
-
-/** Mask an API key for display: all but the last 4 chars become `*` (minimum 4 stars). */
-export function maskKey(key: string): string {
-  if (!key || key.length <= 4) return "****";
-  const last4 = key.slice(-4);
-  return `${"*".repeat(Math.max(4, key.length - 4))}${last4}`;
 }
 
 /** Render the `--list` output: workflows then agents from the asset catalog, descriptions truncated to fit. */
