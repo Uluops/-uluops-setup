@@ -334,12 +334,12 @@ describe("MCP package resolvability check", () => {
     );
     expect(check).toBeDefined();
     expect(check!.passed).toBe(false);
-    expect(check!.detail).toContain("not found in registry");
+    expect(check!.detail).toContain("not published on npm (HTTP 404)");
     expect(check!.detail).toContain("MCP servers will fail to start");
     expect(result.ok).toBe(false);
   });
 
-  it("reports registry-unreachable without double-failing the run", async () => {
+  it("reports an unreachable npm as a network failure, skipped, without failing the run", async () => {
     await healthySetup();
     globalThis.fetch = vi.fn().mockImplementation((url: string | URL) => {
       const u = String(url);
@@ -357,15 +357,15 @@ describe("MCP package resolvability check", () => {
       } as unknown as Response);
     });
     const result = await verify();
-    const check = result.checks.find(
-      (c) => c.label === "MCP packages resolvable on npm",
-    );
-    expect(check).toBeDefined();
-    // Network failures on individual fetches land in `missing` via
-    // allSettled (the probe itself resolves) — either way the check must
-    // not pass silently AND must carry a detail naming the condition.
-    expect(check!.passed).toBe(false);
-    expect(check!.detail).toBeTruthy();
+    // The probe's rows: never "not found", never a failed row.
+    const rows = result.checks.filter((c) => c.label.startsWith("MCP packages resolvable on npm"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.skipped).toBe(true);
+    expect(rows[0]!.passed).toBe(true);
+    expect(rows[0]!.detail).toContain("could not reach registry.npmjs.org");
+    expect(rows[0]!.detail).not.toMatch(/not found|not published|will fail to start/);
+    expect(result.checks.filter((c) => !c.passed)).toHaveLength(0);
+    expect(result.ok).toBe(true);
   });
 });
 

@@ -20,9 +20,21 @@ export interface ClaudeConfig {
   [key: string]: unknown;
 }
 
+/**
+ * Outcome of the npm pin probe. The three lists are disjoint and mean
+ * different things — do not merge them back into one "missing":
+ *  - `available`   — npm answered 2xx for the pinned version.
+ *  - `missing`     — npm answered 404/410: the pin is NOT PUBLISHED. The
+ *                    harness's `npx -y <spec>` will fail; this is a fact.
+ *  - `unreachable` — no usable answer (network failure, timeout, 5xx, 429):
+ *                    we do not know. This is not evidence about the pin.
+ * Until 0.23.0 the last two shared one list, so an offline run reported every
+ * pin as "not found" (consumer-validate run #39, wittgenstein F-6).
+ */
 interface AvailabilityResult {
   available: string[];
   missing: string[];
+  unreachable: string[];
 }
 
 /**
@@ -46,7 +58,7 @@ export function __resetAvailabilityCacheForTesting(): void {
   _availabilityCache = null;
 }
 
-/** Check whether the UluOps MCP client packages exist on the npm registry. Returns lists of available and missing packages. */
+/** Probe npm (registry.npmjs.org) for the pinned MCP package versions. See {@link AvailabilityResult} for what each list means. */
 export function checkMcpPackageAvailability(): Promise<AvailabilityResult> {
   if (_availabilityCache) return _availabilityCache;
   _availabilityCache = probeAvailability().catch((err) => {
@@ -62,6 +74,7 @@ export function checkMcpPackageAvailability(): Promise<AvailabilityResult> {
 async function probeAvailability(): Promise<AvailabilityResult> {
   const available: string[] = [];
   const missing: string[] = [];
+  const unreachable: string[] = [];
 
   // Probe the PINNED version endpoints — the harness runs `npx -y <spec>`,
   // so pin resolvability is the question, not name existence.
@@ -71,7 +84,7 @@ async function probeAvailability(): Promise<AvailabilityResult> {
         method: "HEAD",
         signal: AbortSignal.timeout(5000),
         redirect: "follow",
-      }).then((res) => ({ pkg, ok: res.ok }))
+      }).then((res) => ({ pkg, ok: res.ok, status: res.status }))
     ),
   );
 
@@ -86,9 +99,13 @@ async function probeAvailability(): Promise<AvailabilityResult> {
     if (result.status === "fulfilled") {
       if (result.value.ok) {
         available.push(pkg);
-      } else {
-        // Registry returned non-2xx — package likely missing or unpublished.
+      } else if (result.value.status === 404 || result.value.status === 410) {
+        // npm answered, and the answer is "no such version": not published.
         missing.push(pkg);
+      } else {
+        // npm answered with something that says nothing about the pin
+        // (429, 5xx, a proxy's 403): unknown, not "missing".
+        unreachable.push(`${pkg} (HTTP ${String(result.value.status)})`);
       }
     } else {
       // Network failure: AbortError (timeout), DNS, TLS, EAI_AGAIN, etc.
@@ -96,11 +113,11 @@ async function probeAvailability(): Promise<AvailabilityResult> {
         result.reason instanceof Error
           ? result.reason.message
           : String(result.reason);
-      missing.push(`${pkg} (network: ${reason})`);
+      unreachable.push(`${pkg} (network: ${reason})`);
     }
   }
 
-  return { available, missing };
+  return { available, missing, unreachable };
 }
 
 /**

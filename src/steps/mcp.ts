@@ -7,6 +7,26 @@ import { atomicWrite } from "../lib/atomic-write.js";
 import { serialize } from "../lib/write-coordinator.js";
 import { warn } from "../lib/display.js";
 
+/**
+ * Thrown by installMcp when npm answers 404 for a pinned MCP server version:
+ * the harness would run `npx -y <spec>` and fail to start the server. Raised
+ * BEFORE the harness config is read or written, so nothing is written for
+ * that harness. runSetup records the harness as failed (exit 1) and goes on
+ * to the next one. The API key has already been saved by then (once-per-run
+ * auth precedes the harness loop); nothing else has.
+ */
+export class McpPinNotPublishedError extends Error {
+  constructor(
+    public readonly harness: string,
+    public readonly missing: string[],
+  ) {
+    super(
+      `${missing.join(", ")} is not published on npm (HTTP 404), so ${harness} could not start the MCP server. Nothing was written for ${harness}. This setup version pins a release that does not exist — upgrade @uluops/setup (npx @uluops/setup@latest) or report it.`,
+    );
+    this.name = "McpPinNotPublishedError";
+  }
+}
+
 export interface McpResult {
   configPath: string;
   scope: "global" | "local";
@@ -26,10 +46,16 @@ export async function installMcp(
       : join(await findProjectRoot(), profile.paths.localMcpConfig);
 
   const packageWarnings: string[] = [];
-  const { missing } = await checkMcpPackageAvailability();
+  // A confirmed 404 fails here, before any read or write of the harness
+  // config (dry runs too: the real run would fail the same way). An
+  // unreachable npm only warns — it says nothing about the pin.
+  const { missing, unreachable } = await checkMcpPackageAvailability();
   if (missing.length > 0) {
+    throw new McpPinNotPublishedError(profile.displayName, missing);
+  }
+  if (unreachable.length > 0) {
     packageWarnings.push(
-      `npm packages not found in registry: ${missing.join(", ")}. MCP servers may fail to start.`,
+      `Could not reach npm to confirm the MCP packages are published (${unreachable.join(", ")}). Continuing; the harness resolves them with npx when it starts the servers.`,
     );
   }
 

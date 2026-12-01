@@ -422,32 +422,43 @@ export async function verify(): Promise<VerifyResult> {
   // 3. API key (harness-agnostic)
   if (!(await checkApiKey(checks))) allOk = false;
 
-  // MCP client packages resolvable on npm. The install-time probe warns and
-  // moves on (non-blocking by design) — this is where that warning stops
-  // being detached from runtime reality: the harness runs `npx -y <spec>` at
-  // startup, so an unresolvable package means MCP servers silently fail to
-  // start long after setup reported success. --verify re-asks the question
-  // on demand.
+  // MCP client packages resolvable on npm. The harness runs `npx -y <spec>`
+  // at startup, so a pin npm does not have means the MCP servers fail to
+  // start long after setup reported success; --verify re-asks on demand.
+  //  - npm answered 404: the pin is not published. Fails the run.
+  //  - npm gave no answer (offline, timeout, 5xx): we cannot tell. Reported
+  //    as a skipped check naming the network, not as "not found" — and it
+  //    does not fail the run, because an unplugged machine is not a broken
+  //    install (and the API key check above already fails on the same outage
+  //    when it applies).
+  const PACKAGES_LABEL = "MCP packages resolvable on npm";
   try {
-    const { missing } = await checkMcpPackageAvailability();
-    if (missing.length === 0) {
-      checks.push({ label: "MCP packages resolvable on npm", passed: true });
-    } else {
+    const { missing, unreachable } = await checkMcpPackageAvailability();
+    if (missing.length > 0) {
       checks.push({
-        label: "MCP packages resolvable on npm",
+        label: PACKAGES_LABEL,
         passed: false,
-        detail: `not found in registry: ${missing.join(", ")} — MCP servers will fail to start`,
+        detail: `not published on npm (HTTP 404): ${missing.join(", ")} — MCP servers will fail to start`,
       });
       allOk = false;
     }
-  } catch {
+    if (unreachable.length > 0) {
+      checks.push({
+        label: `${PACKAGES_LABEL} — check skipped`,
+        passed: true,
+        skipped: true,
+        detail: `could not reach registry.npmjs.org to check ${unreachable.join(", ")}`,
+      });
+    } else if (missing.length === 0) {
+      checks.push({ label: PACKAGES_LABEL, passed: true });
+    }
+  } catch (err) {
     checks.push({
-      label: "MCP packages resolvable on npm",
-      passed: false,
-      detail: "npm registry unreachable — could not verify",
+      label: `${PACKAGES_LABEL} — check skipped`,
+      passed: true,
+      skipped: true,
+      detail: `could not reach registry.npmjs.org (${err instanceof Error ? err.message : String(err)})`,
     });
-    // Network-down is already reflected by the connectivity checks; do not
-    // double-fail the run for the same outage.
   }
 
   const fixCommands = rerunCommandsFor(

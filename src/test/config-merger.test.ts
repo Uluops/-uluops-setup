@@ -163,10 +163,11 @@ describe("checkMcpPackageAvailability", () => {
 
     const result = await checkMcpPackageAvailability();
     expect(result.available).toEqual([]);
-    expect(result.missing).toHaveLength(2);
-    // Each missing entry now carries the package name AND the network reason —
+    expect(result.missing).toEqual([]);
+    expect(result.unreachable).toHaveLength(2);
+    // Each unreachable entry carries the package name AND the network reason —
     // no literal 'unknown' fallback that hides the real failure.
-    for (const entry of result.missing) {
+    for (const entry of result.unreachable) {
       expect(entry).not.toBe("unknown");
       expect(entry).toMatch(/@uluops\/(ops-mcp|registry-mcp)/);
       expect(entry).toContain("network:");

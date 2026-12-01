@@ -43,7 +43,7 @@ import {
   checkMcpPackageAvailability,
   __resetAvailabilityCacheForTesting,
 } from "../lib/config-merger.js";
-import { installMcp, uninstallMcp } from "../steps/mcp.js";
+import { installMcp, uninstallMcp, McpPinNotPublishedError } from "../steps/mcp.js";
 import type { HarnessProfile } from "../harnesses/index.js";
 
 describe("installMcp integration", () => {
@@ -64,6 +64,41 @@ describe("installMcp integration", () => {
     const result = await installMcp(profile, "ulr_test123", "global", false);
 
     expect(result.configPath).toBe(configPath);
+    const written = JSON.parse(await readFile(configPath, "utf-8"));
+    expect(written.mcpServers["uluops-tracker"]).toBeDefined();
+  });
+});
+
+describe("installMcp pin probe: a 404 fails, a network failure warns", () => {
+  const profile = () =>
+    ({
+      name: "claude-code",
+      displayName: "Claude Code",
+      paths: { globalMcpConfig: configPath },
+      mcpConfig: { read: readConfig, merge: mergeUluopsMcp, write: writeConfig },
+    }) as unknown as HarnessProfile;
+
+  it("npm answers 404 for the pin: throws, and writes nothing for the harness", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 404 })));
+    await expect(installMcp(profile(), "ulr_k", "global", false)).rejects.toThrow(
+      /not published on npm \(HTTP 404\).*Nothing was written for Claude Code/s,
+    );
+    await expect(readFile(configPath, "utf-8")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("a 404 fails a dry run too (the real run would fail the same way)", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 404 })));
+    await expect(installMcp(profile(), "ulr_k", "global", true)).rejects.toBeInstanceOf(
+      McpPinNotPublishedError,
+    );
+  });
+
+  it("npm unreachable: warns, says it could not check, and still writes the config", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+    const res = await installMcp(profile(), "ulr_k", "global", false);
+    expect(res.packageWarnings).toHaveLength(1);
+    expect(res.packageWarnings[0]).toMatch(/Could not reach npm/);
+    expect(res.packageWarnings[0]).not.toMatch(/not found|not published/);
     const written = JSON.parse(await readFile(configPath, "utf-8"));
     expect(written.mcpServers["uluops-tracker"]).toBeDefined();
   });
@@ -291,7 +326,20 @@ describe("checkMcpPackageAvailability", () => {
     ]);
   });
 
-  it("annotates missing entry with network reason on AbortError (timeout)", async () => {
+  it("a 5xx or 429 from npm is 'unreachable', not 'missing' (it says nothing about the pin)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("", { status: 503 })),
+    );
+    const result = await checkMcpPackageAvailability();
+    expect(result.missing).toEqual([]);
+    expect(result.unreachable).toEqual([
+      `@uluops/ops-mcp@${OPS_MCP_VERSION} (HTTP 503)`,
+      `@uluops/registry-mcp@${REGISTRY_MCP_VERSION} (HTTP 503)`,
+    ]);
+  });
+
+  it("annotates unreachable entry with network reason on AbortError (timeout)", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockRejectedValue(
@@ -302,24 +350,27 @@ describe("checkMcpPackageAvailability", () => {
     );
     const result = await checkMcpPackageAvailability();
     expect(result.available).toEqual([]);
-    // Each entry should carry the package name AND a network reason — never
-    // a bare "unknown" placeholder (the regression this test guards).
-    for (const entry of result.missing) {
+    // A network failure is "could not check", never "not published": it
+    // lands in `unreachable`, and each entry carries the package name AND a
+    // network reason — never a bare "unknown" placeholder.
+    expect(result.missing).toEqual([]);
+    for (const entry of result.unreachable) {
       expect(entry).toMatch(/^@uluops\/(ops-mcp|registry-mcp)/);
       expect(entry).toContain("(network:");
       expect(entry).not.toContain("unknown");
     }
-    expect(result.missing).toHaveLength(2);
+    expect(result.unreachable).toHaveLength(2);
   });
 
-  it("annotates missing entry with network reason on TypeError (DNS / ECONNREFUSED)", async () => {
+  it("annotates unreachable entry with network reason on TypeError (DNS / ECONNREFUSED)", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockRejectedValue(new TypeError("fetch failed")),
     );
     const result = await checkMcpPackageAvailability();
     expect(result.available).toEqual([]);
-    for (const entry of result.missing) {
+    expect(result.missing).toEqual([]);
+    for (const entry of result.unreachable) {
       expect(entry).toContain("(network: fetch failed)");
     }
   });
