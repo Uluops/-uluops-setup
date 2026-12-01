@@ -573,3 +573,95 @@ describe("--local-defs moves to a per-harness folder (0.19.0)", () => {
     expect(warned.some((w) => w.includes("definitions location changed"))).toBe(true);
   });
 });
+
+describe("a flagless re-run inherits each harness's recorded scope", () => {
+  const { scope: _s, localDefs: _l, ...flagless } = baseOpts;
+
+  function recorded(mcpScope: "global" | "local", defsScope: "global" | "local", defsPath: string) {
+    return {
+      installedAt: "2026-08-01T00:00:00.000Z",
+      setupVersion: "0.22.0",
+      mcpScope,
+      mcpConfigPath: mcpScope === "local" ? "/proj/.mcp.json" : "/fake/claude.json",
+      defsScope,
+      defsPath,
+      agents: ["a.md"],
+      commands: [],
+      skills: [],
+      hooksInstalled: false,
+      hooksInstalledVersion: null,
+      partial: null,
+    };
+  }
+  const priorLocal = (): Manifest => ({
+    version: "0.22.0",
+    installedAt: "2026-08-01T00:00:00.000Z",
+    shellModified: false,
+    harnesses: { "claude-code": recorded("local", "local", "/proj/uluops/claude-code") },
+  });
+
+  let root: string;
+  beforeEach(async () => {
+    root = "/proj"; // matches the recorded defsPath above
+    setProjectRoot(root);
+  });
+  afterEach(() => {
+    setProjectRoot(null);
+  });
+
+  it("a local-scope install re-run with no flags stays local", async () => {
+    mockLoadManifest.mockResolvedValue(priorLocal());
+
+    await runSetup(flagless);
+
+    expect(h.configureMcpStep.mock.calls[0]![2]).toMatchObject({ scope: "local" });
+    expect(h.installAgentsDefs.mock.calls[0]![1]).toMatchObject({ localDefs: true });
+    const entry = (mockSaveManifest.mock.calls[0]![0] as Manifest).harnesses["claude-code"]!;
+    expect(entry.mcpScope).toBe("local");
+    expect(entry.defsScope).toBe("local");
+    expect(entry.defsPath).toBe("/proj/uluops/claude-code");
+    // The recorded file list is inherited because the tree did not move.
+    const summaryArg = mockSummary.mock.calls[0]![0];
+    expect(summaryArg.scopes?.["claude-code"]).toEqual({
+      mcpScope: "local",
+      defsScope: "local",
+      inherited: true,
+    });
+  });
+
+  it("an explicit --scope global still moves the MCP config", async () => {
+    mockLoadManifest.mockResolvedValue(priorLocal());
+
+    await runSetup({ ...flagless, scope: "global" });
+
+    expect(h.configureMcpStep.mock.calls[0]![2]).toMatchObject({ scope: "global" });
+    const entry = (mockSaveManifest.mock.calls[0]![0] as Manifest).harnesses["claude-code"]!;
+    expect(entry.mcpScope).toBe("global");
+    expect(entry.defsScope).toBe("local"); // only the flag that was passed moved
+  });
+
+  it("a harness with no manifest entry gets today's defaults (global)", async () => {
+    mockLoadManifest.mockResolvedValue(priorLocal());
+
+    await runSetup({ ...flagless, harnesses: ["opencode"] });
+
+    expect(h.configureMcpStep.mock.calls[0]![2]).toMatchObject({ scope: "global" });
+    expect(h.installAgentsDefs.mock.calls[0]![1]).toMatchObject({ localDefs: false });
+    const entry = (mockSaveManifest.mock.calls[0]![0] as Manifest).harnesses["opencode"]!;
+    expect(entry.mcpScope).toBe("global");
+    expect(entry.defsScope).toBe("global");
+  });
+
+  it("each harness in one run keeps its own recorded scope", async () => {
+    const m = priorLocal();
+    m.harnesses["opencode"] = recorded("global", "global", "/fake/home");
+    mockLoadManifest.mockResolvedValue(m);
+
+    await runSetup({ ...flagless, harnesses: ["claude-code", "opencode"] });
+
+    expect(h.configureMcpStep.mock.calls.map((c) => (c[2] as { scope: string }).scope)).toEqual([
+      "local",
+      "global",
+    ]);
+  });
+});

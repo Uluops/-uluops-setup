@@ -26,6 +26,6 @@ describe("--help", () => {
   });
 
   it("names the per-harness local-defs folder", () => {
-    expect(help()).toContain("./uluops/<harness>/");
+    expect(help()).toContain("<project root>/uluops/<harness>/");
   });
 });

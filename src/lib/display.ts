@@ -1,7 +1,7 @@
 import chalk from "chalk";
 import { getAgentCommands, getWorkflowCommands } from "./asset-catalog.js";
 import type { PerHarnessResult } from "../commands/per-harness.js";
-import { rerunCommand, type RerunScope } from "./rerun.js";
+import { rerunCommand, rerunCommandsFor, type RerunScope } from "./rerun.js";
 
 const ok = (msg: string) => console.log(`  ${chalk.green("✓")} ${msg}`);
 const warn = (msg: string) => console.log(`  ${chalk.yellow("⚠")} ${msg}`);
@@ -57,11 +57,14 @@ const DIVIDER = `  ${chalk.dim("━".repeat(46))}`;
 export async function printSetupSummary(input: {
   results: PerHarnessResult[];
   apiKey: string;
-  /** This run's install location, echoed in re-run hints (lib/rerun.ts). */
+  /** Fallback install location, echoed in re-run hints (lib/rerun.ts). */
   scope?: RerunScope;
+  /** Each harness's own install location this run (flags, else recorded, else global). */
+  scopes?: Record<string, RerunScope>;
 }): Promise<void> {
   const { results, apiKey } = input;
   const scope: RerunScope = input.scope ?? { mcpScope: "global", defsScope: "global" };
+  const scopeOf = (name: string): RerunScope => input.scopes?.[name] ?? scope;
 
   if (results.length === 0) {
     // runSetup's empty-list branch already printed "nothing to install"
@@ -106,7 +109,7 @@ export async function printSetupSummary(input: {
     );
     console.log();
     for (const r of results) {
-      printHarnessLine(r, scope);
+      printHarnessLine(r, scopeOf(r.harnessName));
     }
   }
   console.log();
@@ -136,9 +139,17 @@ export async function printSetupSummary(input: {
   info("For SDK/CLI usage, add to your shell profile:");
   info(`  ${chalk.cyan(`export ULUOPS_API_KEY="${masked}"`)}`);
   console.log();
-  info(
-    `Run again to update: ${chalk.cyan(rerunCommand(results.map((r) => r.harnessName), scope))}`,
+  const rerunCmds = rerunCommandsFor(
+    results.map((r) => [r.harnessName, scopeOf(r.harnessName)] as const),
   );
+  info(
+    rerunCmds.length === 1
+      ? `Run again to update: ${chalk.cyan(rerunCmds[0]!)}`
+      : "Run again to update (harnesses installed with different flags):",
+  );
+  if (rerunCmds.length > 1) {
+    for (const cmd of rerunCmds) info(`  ${chalk.cyan(cmd)}`);
+  }
   console.log();
 
   console.log(DIVIDER);

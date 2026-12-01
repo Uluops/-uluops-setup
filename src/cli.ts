@@ -62,14 +62,15 @@ async function main(): Promise<void> {
       "Install into every detected stable harness. Canonical form; equivalent to --harness all.",
       false,
     )
-    .option(
-      "--scope <mode>",
-      'MCP config scope: "global" (the harness\'s user config, e.g. ~/.claude.json) or "local" (the project config, e.g. .mcp.json)',
-      "global",
+    .addOption(
+      new Option(
+        "--scope <mode>",
+        'MCP config scope: "global" (the harness\'s user config, e.g. ~/.claude.json) or "local" (the project config, e.g. .mcp.json). A re-run without this flag keeps each harness\'s recorded scope.',
+      ).default("global", "global; a re-run keeps the recorded scope"),
     )
     .option(
       "--local-defs",
-      "Copy agents/commands/skills into ./uluops/<harness>/ instead of the harness home",
+      "Copy agents/commands/skills into <project root>/uluops/<harness>/ instead of the harness home. A re-run without this flag keeps a harness's recorded location.",
       false,
     )
     .option("--shell", "Write API key export to shell profile", false)
@@ -170,7 +171,16 @@ async function main(): Promise<void> {
     );
     process.exit(1);
   }
-  const scope = opts.scope === "local" ? "local" : "global";
+  // Only an explicit flag overrides what the manifest recorded for a harness
+  // (lib/scope.ts); the commander defaults must not look like a choice.
+  const scope =
+    program.getOptionValueSource("scope") === "cli"
+      ? opts.scope === "local"
+        ? "local"
+        : "global"
+      : undefined;
+  const localDefs =
+    program.getOptionValueSource("localDefs") === "cli" ? true : undefined;
 
   // Resolve harness selection through the pure selection module so the
   // matrix of (--harness, --all-detected, detection count, TTY) lives in
@@ -238,7 +248,7 @@ async function main(): Promise<void> {
     username: opts.username,
     signup: opts.signup ?? false,
     scope,
-    localDefs: opts.localDefs,
+    localDefs,
     shell: opts.shell,
     withCli: opts.withCli,
     cli: opts.cli,

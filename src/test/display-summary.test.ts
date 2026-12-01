@@ -253,3 +253,23 @@ describe("printSetupSummary — re-run hints keep this run's scope", () => {
     );
   });
 });
+
+describe("printSetupSummary — per-harness scopes", () => {
+  it("harnesses installed with different scopes get one update command each", async () => {
+    await printSetupSummary({
+      results: [
+        okResult("claude-code", "Claude Code", { agents: 23 }),
+        okResult("opencode", "OpenCode", { agents: 23 }),
+      ],
+      apiKey: "ulr_test_xxxxxxxxx",
+      scopes: {
+        "claude-code": { mcpScope: "local", defsScope: "local" },
+        opencode: { mcpScope: "global", defsScope: "global" },
+      },
+    });
+    const out = output();
+    expect(out).toContain("npx @uluops/setup --harness claude-code --scope local --local-defs");
+    expect(out).toContain("npx @uluops/setup --harness opencode");
+    expect(out).not.toContain("--harness claude-code,opencode");
+  });
+});

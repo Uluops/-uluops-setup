@@ -53,6 +53,8 @@ import type { MetricsResult } from "../steps/metrics.js";
 import type { McpResult } from "../steps/mcp.js";
 import { maybeSetUsername } from "../steps/username.js";
 import { isInteractive } from "../lib/interactive.js";
+import { resolveHarnessScope } from "../lib/scope.js";
+import { rerunCommandsFor, type RerunScope } from "../lib/rerun.js";
 
 // Re-export so existing import sites that pull PerHarnessResult from
 // setup.ts keep working.
@@ -61,8 +63,13 @@ export type { PerHarnessResult } from "./per-harness.js";
 interface RunSetupOpts {
   apiKey?: string;
   signup: boolean;
-  scope: "global" | "local";
-  localDefs: boolean;
+  /**
+   * `--scope` as passed. Undefined = not passed: each harness keeps the scope
+   * its manifest entry recorded, else `global` (lib/scope.ts).
+   */
+  scope?: "global" | "local";
+  /** `--local-defs` as passed. Undefined = not passed (recorded location, else harness home). */
+  localDefs?: boolean;
   shell: boolean;
   skipValidation: boolean;
   dryRun: boolean;
@@ -154,6 +161,7 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
 
     // === Per-harness loop ===
     const perHarnessResults: PerHarnessResult[] = [];
+    const scopes: Record<string, RerunScope> = {};
 
     for (const profile of profiles) {
       const harnessName = profile.name;
@@ -163,8 +171,24 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
       // detection; using the wrong harness's prev list silently orphans
       // files (spec §7.6.1 per-iteration state isolation).
       const existingHarness = existingManifest?.harnesses[harnessName];
+      // Flags win; otherwise this harness keeps the scope it was installed
+      // with; otherwise global. Every step below reads `harnessOpts`.
+      const where = resolveHarnessScope(existingHarness, opts);
+      scopes[harnessName] = where;
+      const harnessOpts = {
+        ...opts,
+        scope: where.mcpScope,
+        localDefs: where.defsScope === "local",
+      };
 
       printHarnessHeader(profile.displayName);
+      if (where.inherited) {
+        info(
+          chalk.dim(
+            `  Keeping the recorded install location (MCP config: ${where.mcpScope}, definitions: ${where.defsScope}) — pass --scope / --local-defs to change it`,
+          ),
+        );
+      }
 
       if (existingHarness && !existingHarness.partial) {
         info(chalk.dim(`  Already installed at v${version} — checking for changes`));
@@ -179,7 +203,7 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
         (!existingHarness || existingHarness.partial != null);
       if (needsConflictCheck) {
         try {
-          await checkConflicts(profile, opts.localDefs);
+          await checkConflicts(profile, harnessOpts.localDefs);
         } catch (err) {
           if (err instanceof ConflictRejectedError) {
             perHarnessResults.push({
@@ -218,7 +242,7 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
       // harness marked failed and the loop continues to siblings.
       let mcpResult: McpResult;
       try {
-        mcpResult = await configureMcpStep(profile, apiKey, opts);
+        mcpResult = await configureMcpStep(profile, apiKey, harnessOpts);
       } catch (err) {
         perHarnessResults.push({
           harnessName,
@@ -247,17 +271,17 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
       try {
         agentsResult = await installAgentsDefs(
           profile,
-          opts,
+          harnessOpts,
           existingHarness?.agents,
         );
         commandsResult = await installCommandsDefs(
           profile,
-          opts,
+          harnessOpts,
           existingHarness?.commands,
         );
         skillsResult = await installSkillsDefs(
           profile,
-          opts,
+          harnessOpts,
           existingHarness?.skills,
         );
         metricsResult = await configureMetricsStep(profile, opts);
@@ -361,8 +385,9 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
         // fails (uninstall trusts these lists). Undefined result = keep the
         // prior record; the `partial` marker names what didn't complete.
         const prevEntry = existingManifest?.harnesses[r.harnessName];
-        const newDefsScope = opts.localDefs ? "local" : "global";
-        const newDefsPath = opts.localDefs
+        const where = scopes[r.harnessName] ?? resolveHarnessScope(prevEntry, opts);
+        const newDefsScope = where.defsScope;
+        const newDefsPath = newDefsScope === "local"
           ? await localDefsRoot(r.harnessName)
           : r.profile.paths.home;
         // TWO gates, deliberately: the FILE LISTS live under defsPath and
@@ -421,7 +446,7 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
         const harnessEntry: HarnessManifest = {
           installedAt: now,
           setupVersion: version,
-          mcpScope: opts.scope,
+          mcpScope: where.mcpScope,
           mcpConfigPath: r.mcpResult.configPath,
           defsScope: newDefsScope,
           defsPath: newDefsPath,
@@ -474,10 +499,8 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
       await printSetupSummary({
         results: perHarnessResults,
         apiKey,
-        scope: {
-          mcpScope: opts.scope,
-          defsScope: opts.localDefs ? "local" : "global",
-        },
+        scope: { mcpScope: opts.scope ?? "global", defsScope: opts.localDefs ? "local" : "global" },
+        scopes,
       });
     } catch (err) {
       // A render failure must not invert the run outcome: the install and
@@ -529,7 +552,7 @@ async function cleanUpVacatedSharedTrees(
     const movedNames = movers.map((m) => m.harnessName).join(", ");
     if (stillUsing.length > 0) {
       warn(
-        `[${movedNames}] moved to a per-harness folder; the shared tree at ${path} is left in place because ${stillUsing.join(", ")} still use it. Re-run setup for ${stillUsing.join(", ")} to move them too.`,
+        `[${movedNames}] moved to a per-harness folder; the shared tree at ${path} is left in place because ${stillUsing.join(", ")} still use it. To move them too, run: ${rerunCommandsFor(stillUsing.map((n) => [n, manifest.harnesses[n]!] as const)).join("  and  ")}`,
       );
       continue;
     }
