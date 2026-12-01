@@ -1,6 +1,6 @@
 import type { AuthResult } from "./auth.js";
 
-const API_BASE = "https://api.uluops.ai/api/v1";
+import { API_BASE } from "../lib/api-urls.js";
 
 /**
  * Pure advisory check: returns the first hint message that applies to the

@@ -12,7 +12,7 @@
  * setting a username also confirms it.
  */
 
-const API_BASE = "https://api.uluops.ai/api/v1";
+import { API_BASE } from "../lib/api-urls.js";
 
 // Canonical username / personal-org slug pattern, shared in spirit with
 // ops-api + ops-sdk: 1-40 chars, lowercase alphanumeric with internal hyphens

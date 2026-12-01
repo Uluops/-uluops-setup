@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { extractEmail } from "../lib/json-guards.js";
 import { atomicWrite } from "../lib/atomic-write.js";
 import { isEnoent } from "../lib/file-ops.js";
+import { API_BASE } from "../lib/api-urls.js";
 
 export interface AuthResult {
   apiKey: string;
@@ -219,7 +220,7 @@ export async function readCredentialsFile(): Promise<string | undefined> {
  * `--verify`, which then failed every exported key with "Server returned
  * 400" until 0.19.0. Both callers now read this one constant.
  */
-export const SELF_IDENTITY_URL = "https://api.uluops.ai/api/v1/auth/me";
+export const SELF_IDENTITY_URL = `${API_BASE}/auth/me`;
 
 /** What a 401 from SELF_IDENTITY_URL tells the user, at install and at verify. */
 export const INVALID_KEY_MESSAGE =

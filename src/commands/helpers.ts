@@ -29,6 +29,7 @@ import { probeHookSupport } from "../lib/settings-merger.js";
 import { localDefsRoot, ASSETS_DIR } from "../lib/paths.js";
 import { listFilesRecursive } from "../lib/file-ops.js";
 import { getHealthTimeout } from "../lib/health.js";
+import { TRACKER_HEALTH_URL, REGISTRY_HEALTH_URL } from "../lib/api-urls.js";
 import { ok, warn, fail, info } from "../lib/display.js";
 import type { HarnessProfile } from "../harnesses/index.js";
 import { ConflictRejectedError } from "./errors.js";
@@ -499,29 +500,39 @@ export async function configureAgentMetricsCliStep(opts: {
   return res;
 }
 
-/** Ping tracker and registry health endpoints. */
+/**
+ * Ping the tracker and registry endpoints (lib/api-urls.ts). Three outcomes
+ * are kept apart: reachable, "the route is not there" (a 404 — setup is
+ * pointing at the wrong place; it must never read as an outage), and
+ * unreachable (network failure, timeout, 5xx, anything else).
+ */
 export async function runHealthCheck(opts: {
   skipValidation: boolean;
   dryRun: boolean;
 }): Promise<void> {
   if (!opts.skipValidation && !opts.dryRun) {
     try {
-      const [trackerOk, registryOk] = await Promise.all([
-        checkEndpoint("https://api.uluops.ai/api/v1/health"),
-        checkEndpoint("https://api.uluops.ai/api/v1/registry/health"),
-      ]);
-      if (trackerOk && registryOk) {
+      const probes = [
+        { name: "Tracker", url: TRACKER_HEALTH_URL, result: await checkEndpoint(TRACKER_HEALTH_URL) },
+        { name: "Registry", url: REGISTRY_HEALTH_URL, result: await checkEndpoint(REGISTRY_HEALTH_URL) },
+      ];
+      if (probes.every((p) => p.result.state === "ok")) {
         ok("Health check passed — both APIs reachable");
       } else {
         // Name the failing endpoint — "some APIs" gives the user nothing to
         // report or retry against.
-        const down = [
-          !trackerOk && "Tracker",
-          !registryOk && "Registry",
-        ].filter(Boolean);
-        warn(
-          `${down.join(" and ")} API unreachable (MCP tools may have limited functionality)`,
-        );
+        const missing = probes.filter((p) => p.result.state === "route-missing");
+        const down = probes.filter((p) => p.result.state === "unreachable");
+        for (const p of missing) {
+          warn(
+            `${p.name} health route not found (HTTP 404 from ${p.url}) — this is a bug in this setup version, not an outage; please report it`,
+          );
+        }
+        if (down.length > 0) {
+          warn(
+            `${down.map((p) => p.name).join(" and ")} API unreachable (${down.map((p) => (p.result as { detail: string }).detail).join("; ")}) — MCP tools may have limited functionality`,
+          );
+        }
       }
     } catch {
       warn("Health check skipped (network issue)");
@@ -714,14 +725,24 @@ export async function checkConflicts(
   }
 }
 
-/** Fetch a URL and return true if the response is OK, false on any failure. */
-async function checkEndpoint(url: string): Promise<boolean> {
+type EndpointState =
+  | { state: "ok" }
+  | { state: "route-missing" }
+  | { state: "unreachable"; detail: string };
+
+/** GET a URL: 2xx is ok, 404 means the route is not there, anything else (or a network failure) is unreachable. */
+async function checkEndpoint(url: string): Promise<EndpointState> {
   try {
     const res = await fetch(url, {
       signal: AbortSignal.timeout(getHealthTimeout()),
     });
-    return res.ok;
-  } catch {
-    return false;
+    if (res.ok) return { state: "ok" };
+    if (res.status === 404) return { state: "route-missing" };
+    return { state: "unreachable", detail: `HTTP ${String(res.status)}` };
+  } catch (err) {
+    return {
+      state: "unreachable",
+      detail: err instanceof Error ? err.message : String(err),
+    };
   }
 }
