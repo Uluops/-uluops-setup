@@ -52,6 +52,7 @@ import type { SkillsResult } from "../steps/skills.js";
 import type { MetricsResult } from "../steps/metrics.js";
 import type { McpResult } from "../steps/mcp.js";
 import { maybeSetUsername } from "../steps/username.js";
+import { isInteractive } from "../lib/interactive.js";
 
 // Re-export so existing import sites that pull PerHarnessResult from
 // setup.ts keep working.
@@ -123,7 +124,7 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
   await maybeSetUsername({
     apiKey,
     username: opts.username,
-    interactive: !opts.yes && Boolean(process.stdin.isTTY),
+    interactive: isInteractive(opts),
     dryRun: opts.dryRun,
     emit: (msg) => info(msg),
   });
@@ -298,7 +299,6 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
       withCli: opts.withCli,
       cli: opts.cli,
       yes: opts.yes,
-      apiKey: opts.apiKey,
       dryRun: opts.dryRun,
     });
 
@@ -316,7 +316,6 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
           withAgentMetricsCli: opts.withAgentMetricsCli,
           agentMetricsCli: opts.agentMetricsCli,
           yes: opts.yes,
-          apiKey: opts.apiKey,
           dryRun: opts.dryRun,
         })
       : null;

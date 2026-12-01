@@ -37,9 +37,10 @@ export interface HarnessSelectionInput {
    */
   defaultHarness: string;
   /**
-   * Whether the run is interactive (TTY + no --yes / --api-key /
-   * ULUOPS_API_KEY). The selection branch only prompts when this is true
-   * AND multiple harnesses are detected.
+   * Whether the run is interactive (stdin is a TTY and no --yes; see
+   * lib/interactive.ts — a supplied API key does not change it). The
+   * selection branch only prompts when this is true AND multiple harnesses
+   * are detected.
    */
   isInteractive: boolean;
   /**
@@ -57,6 +58,11 @@ export interface HarnessSelectionInput {
   emitInfo?: (msg: string) => void;
 }
 
+/**
+ * Thrown for an invalid --harness / --all-detected combination (an explicit
+ * name together with --all-detected). Raised before any state is touched;
+ * cli.ts prints the message and exits 1.
+ */
 export class HarnessSelectionError extends Error {
   constructor(message: string) {
     super(message);
@@ -89,7 +95,7 @@ export function parseHarnessArg(arg: string): string[] | "all" {
  *   | omitted       | no             |  *  |    0     | [defaultHarness]                |
  *   | omitted       | no             |  *  |    1     | [detected[0]]                   |
  *   | omitted       | no             | yes |   >1     | promptCheckbox(detected)        |
- *   | omitted       | no             | no  |   >1     | [detected[0]] + dimmed notice   |
+ *   | omitted       | no             | no  |   >1     | detected.map(p => p.name) + dimmed notice |
  *   | <name>        | no             |  *  |    *     | [<name>]                        |
  *   | <a>,<b>       | no             |  *  |    *     | [<a>, <b>]                      |
  *   | all           | no             |  *  |   >0     | detected.map(p => p.name)       |
@@ -158,13 +164,15 @@ export async function selectHarnesses(
     return await input.promptCheckbox(input.detected);
   }
 
-  // Non-interactive with multiple detected: today's behavior preserved
-  // (first detected + dimmed notice). Multi-harness CI users opt in with
-  // --all-detected. Spec §10.1.
+  // Non-interactive with multiple detected: install into every detected
+  // stable harness, the same set --all-detected selects (README: "default:
+  // every detected stable harness"). Until 0.23.0 this returned only the
+  // first detected one, so a script and a person running the same command
+  // got different installs (consumer-validate run #39, wittgenstein F-12).
   if (input.emitInfo) {
     input.emitInfo(
-      `Multiple harnesses detected (${input.detected.map((p) => p.displayName).join(", ")}); defaulting to ${input.detected[0]!.displayName} — pass --all-detected to install into all`,
+      `Multiple harnesses detected (${input.detected.map((p) => p.displayName).join(", ")}); installing into all (non-interactive) — pass --harness <name> to choose`,
     );
   }
-  return [input.detected[0]!.name];
+  return input.detected.map((p) => p.name);
 }

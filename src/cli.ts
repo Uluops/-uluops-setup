@@ -13,6 +13,7 @@ import chalk from "chalk";
 
 import { info, printAgentList } from "./lib/display.js";
 import { getVersion } from "./lib/version.js";
+import { isInteractive } from "./lib/interactive.js";
 import {
   listHarnesses,
   detectHarnesses,
@@ -45,12 +46,16 @@ async function main(): Promise<void> {
     )
     // The value stays "claude-code" (selectHarnesses tells it apart from an
     // explicit flag via getOptionValueSource), but --help described it as the
-    // default until 0.19.0 — the real default is auto-detection.
+    // default until 0.19.0 — the real default is detection: every detected
+    // stable harness (a terminal run with several detected asks first).
     .addOption(
       new Option(
         "--harness <name>",
         `Target harness: ${listHarnesses().join(", ")} (aliases: claude, oc, gemini). Accepts comma-separated subset ("claude-code,codex") or "all" to install into every detected stable harness.`,
-      ).default("claude-code", "auto-detect; claude-code when none is detected"),
+      ).default(
+        "claude-code",
+        "every detected stable harness; claude-code when none is detected",
+      ),
     )
     .option(
       "--all-detected",
@@ -181,11 +186,6 @@ async function main(): Promise<void> {
       ),
     );
   }
-  const isInteractive =
-    !opts.yes &&
-    !opts.apiKey &&
-    !process.env["ULUOPS_API_KEY"] &&
-    !!process.stdin.isTTY;
 
   let harnessNames: string[];
   try {
@@ -195,7 +195,7 @@ async function main(): Promise<void> {
       allDetected: opts.allDetected,
       detected,
       defaultHarness: "claude-code",
-      isInteractive,
+      isInteractive: isInteractive({ yes: opts.yes }),
       emitInfo: (msg) => info(chalk.dim(msg)),
       promptCheckbox: async (profiles: HarnessProfile[]) => {
         const { checkbox } = await import("@inquirer/prompts");

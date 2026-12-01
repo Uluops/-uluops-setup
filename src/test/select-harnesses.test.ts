@@ -139,7 +139,7 @@ describe("selectHarnesses — auto-detection (no explicit flags)", () => {
     expect(result).toEqual([]);
   });
 
-  it("non-interactive with multiple detected: first-detected + dimmed notice (spec §10.1)", async () => {
+  it("non-interactive with multiple detected: every detected harness + dimmed notice", async () => {
     const ck = vi.fn(async () => []);
     const emitted: string[] = [];
     const result = await selectHarnesses(
@@ -150,13 +150,14 @@ describe("selectHarnesses — auto-detection (no explicit flags)", () => {
         emitInfo: (m) => emitted.push(m),
       }),
     );
-    expect(result).toEqual(["claude-code"]);
+    expect(result).toEqual(["claude-code", "codex", "gemini-cli"]);
     expect(ck).not.toHaveBeenCalled();
     expect(emitted).toHaveLength(1);
     expect(emitted[0]).toMatch(/Multiple harnesses detected/);
     expect(emitted[0]).toMatch(/Codex/);
     expect(emitted[0]).toMatch(/Gemini CLI/);
-    expect(emitted[0]).toMatch(/--all-detected to install into all/);
+    expect(emitted[0]).toMatch(/installing into all/);
+    expect(emitted[0]).toMatch(/--harness <name> to choose/);
   });
 });
 

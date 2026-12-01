@@ -32,6 +32,7 @@ import { getHealthTimeout } from "../lib/health.js";
 import { ok, warn, fail, info } from "../lib/display.js";
 import type { HarnessProfile } from "../harnesses/index.js";
 import { ConflictRejectedError } from "./errors.js";
+import { isInteractive, isNonInteractive } from "../lib/interactive.js";
 
 /**
  * Decide whether to ask the user "Are you creating a new account?".
@@ -39,11 +40,12 @@ import { ConflictRejectedError } from "./errors.js";
  * the user has provided no other signal about who they are.
  *
  * Skip the prompt when:
+ *  - the run is non-interactive (`--yes` or stdin is not a TTY; see
+ *    lib/interactive.ts)
  *  - `--signup` is set (forces signup path)
- *  - `--api-key` flag is provided (user already has a key)
- *  - `ULUOPS_API_KEY` env var is set (CI/automation)
- *  - `--yes` is passed (non-interactive)
- *  - stdin is not a TTY (piped / background)
+ *  - `--api-key` or `ULUOPS_API_KEY` supplies a key — not because the run
+ *    is non-interactive (it is not), but because the question is moot: the
+ *    user has told us who they are
  *  - a credentials file already exists (returning user)
  */
 async function shouldPromptForAccount(opts: {
@@ -54,8 +56,7 @@ async function shouldPromptForAccount(opts: {
   if (opts.signup) return false;
   if (opts.apiKey) return false;
   if (process.env["ULUOPS_API_KEY"]) return false;
-  if (opts.yes) return false;
-  if (!process.stdin.isTTY) return false;
+  if (isNonInteractive(opts)) return false;
   if (await hasCredentialsFile()) return false;
   return true;
 }
@@ -88,6 +89,14 @@ export async function initContext(opts: {
   let credsSource: "signup" | "flag" | "prompt" = "flag";
   try {
     if (creatingAccount) {
+      if (isNonInteractive(opts)) {
+        // Signup asks for an email and a password; with --yes or no TTY
+        // nothing may prompt, so it cannot run. Say so rather than hang or
+        // die on inquirer's raw cancellation.
+        throw new Error(
+          "--signup asks for an email and password, so it needs an interactive terminal (no --yes, stdin a TTY). Sign up at app.uluops.ai or run it in a terminal, then pass the key with --api-key.",
+        );
+      }
       info("Create your UluOps account\n");
       const auth = await signup();
       apiKey = auth.apiKey;
@@ -100,15 +109,12 @@ export async function initContext(opts: {
       // names --api-key / ULUOPS_API_KEY) — prompting against a closed stdin
       // dies on inquirer's raw cancellation instead. Mirrors the isTTY guard
       // in shouldPromptForAccount.
-      const interactive =
-        !opts.yes &&
-        !opts.apiKey &&
-        !process.env["ULUOPS_API_KEY"] &&
-        Boolean(process.stdin.isTTY);
+      // resolveApiKey consults the flag, env var and credentials file
+      // before it would prompt, so a supplied key never reaches the prompt.
       const auth = await resolveApiKey({
         apiKeyFlag: opts.apiKey,
         skipValidation: opts.skipValidation,
-        interactive,
+        interactive: isInteractive(opts),
       });
       apiKey = auth.apiKey;
       resolvedEmail = auth.email;
@@ -335,7 +341,7 @@ export async function configureMetricsStep(
  * Decision matrix:
  * - `--no-cli` (opts.cli === false) → skip, no prompt
  * - `--with-cli` (opts.withCli === true) → install, no prompt
- * - Neither flag + non-interactive (--yes / --api-key / no TTY) → skip
+ * - Neither flag + non-interactive (--yes / no TTY; lib/interactive.ts) → skip
  * - Neither flag + interactive → prompt (default Y)
  *
  * Returns null when the step did not run (skipped). Returns a `CliInstallResult`
@@ -345,7 +351,6 @@ export async function configureCliStep(opts: {
   withCli?: boolean;
   cli?: boolean;
   yes: boolean;
-  apiKey?: string;
   dryRun: boolean;
   executor?: CliExecutor;
 }): Promise<CliInstallResult | null> {
@@ -358,9 +363,7 @@ export async function configureCliStep(opts: {
   if (opts.withCli === true) {
     shouldInstall = true;
   } else {
-    const nonInteractive =
-      opts.yes || !!opts.apiKey || !process.stdin.isTTY;
-    if (nonInteractive) {
+    if (isNonInteractive(opts)) {
       info(
         chalk.dim(
           `Skipped global ${CLI_PACKAGE} install (non-interactive — pass --with-cli to install)`,
@@ -420,7 +423,7 @@ export async function configureCliStep(opts: {
  * Decision matrix mirrors `configureCliStep`:
  * - `--no-agent-metrics-cli` (opts.agentMetricsCli === false) → skip, no prompt
  * - `--with-agent-metrics-cli` (opts.withAgentMetricsCli === true) → install, no prompt
- * - Neither flag + non-interactive (--yes / --api-key / no TTY) → skip
+ * - Neither flag + non-interactive (--yes / no TTY; lib/interactive.ts) → skip
  * - Neither flag + interactive → prompt (default Y)
  *
  * Returns null when the step did not run (skipped). Returns an install result
@@ -430,7 +433,6 @@ export async function configureAgentMetricsCliStep(opts: {
   withAgentMetricsCli?: boolean;
   agentMetricsCli?: boolean;
   yes: boolean;
-  apiKey?: string;
   dryRun: boolean;
   executor?: AgentMetricsCliExecutor;
 }): Promise<AgentMetricsCliInstallResult | null> {
@@ -447,9 +449,7 @@ export async function configureAgentMetricsCliStep(opts: {
   if (opts.withAgentMetricsCli === true) {
     shouldInstall = true;
   } else {
-    const nonInteractive =
-      opts.yes || !!opts.apiKey || !process.stdin.isTTY;
-    if (nonInteractive) {
+    if (isNonInteractive(opts)) {
       info(
         chalk.dim(
           `Skipped global ${AGENT_METRICS_PACKAGE} install (non-interactive — pass --with-agent-metrics-cli to install)`,
@@ -537,7 +537,9 @@ export async function configureShell(
 ): Promise<boolean> {
   let modified = false;
   if (opts.shell && env.shellProfile) {
-    if (!opts.yes && !opts.dryRun) {
+    // --shell is itself the consent; the confirm is a second chance for a
+    // person at a terminal, so non-interactive runs (--yes, no TTY) write.
+    if (isInteractive(opts) && !opts.dryRun) {
       const confirmed = await confirmShellWrite(env.shellProfile);
       if (!confirmed) {
         warn("Skipped writing API key to shell profile");
@@ -655,7 +657,7 @@ export async function checkConflicts(
         `Could not read ${u.dir} (${u.error}) — cannot check for existing files that would be overwritten.`,
       );
     }
-    if (!process.stdin.isTTY) {
+    if (isNonInteractive()) {
       // Non-TTY can't answer the prompt; fail-safe is refusal, not a hang
       // and not a silent overwrite. This is an OPERATIONAL failure (EACCES
       // class), not a user policy choice — it must exit 1 for CI, so a
@@ -690,6 +692,16 @@ export async function checkConflicts(
   console.log();
   info("These will be overwritten.");
   console.log();
+
+  if (isNonInteractive()) {
+    // Same rule as the unreadable-destination branch above: no TTY, no
+    // prompt — and an unanswered question is a refusal, not a yes. (`--yes`
+    // never reaches here; it skips the conflict check.) A plain Error so the
+    // run exits 1 and CI sees it.
+    throw new Error(
+      `${conflicts.length} existing file(s) would be overwritten and there is no TTY to ask — refusing. Pass --yes to overwrite them.`,
+    );
+  }
 
   const { confirm } = await import("@inquirer/prompts");
   const proceed = await confirm({ message: "Continue?", default: true });

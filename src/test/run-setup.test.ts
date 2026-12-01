@@ -224,6 +224,24 @@ describe("runSetup once-per-run aggregation", () => {
     expect(h.configureAgentMetricsCliStep).toHaveBeenCalledTimes(1);
   });
 
+  it("a supplied API key does not make the CLI-install prompts non-interactive", async () => {
+    // --api-key / ULUOPS_API_KEY only supply the key (lib/interactive.ts):
+    // the CLI steps get the yes flag, never the key, so they cannot treat it
+    // as a reason to skip the prompt.
+    h.configureMetricsStep.mockResolvedValue({
+      toolFilesCopied: 3,
+      hookConfigured: true,
+      hooksInstalledVersion: "0.8.0",
+    } as never);
+    await runSetup({ ...baseOpts, apiKey: "ulr_supplied", yes: false });
+    for (const step of [h.configureCliStep, h.configureAgentMetricsCliStep]) {
+      expect(step).toHaveBeenCalledTimes(1);
+      const arg = step.mock.calls[0]![0] as Record<string, unknown>;
+      expect(arg).not.toHaveProperty("apiKey");
+      expect(arg["yes"]).toBe(false);
+    }
+  });
+
   it("runs the CLI-install step exactly once across a multi-harness run", async () => {
     await runSetup({ ...baseOpts, harnesses: ["claude-code", "opencode"] });
     expect(h.configureCliStep).toHaveBeenCalledTimes(1);

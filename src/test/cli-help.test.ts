@@ -19,9 +19,9 @@ function help(): string {
 }
 
 describe("--help", () => {
-  it("describes the harness default as auto-detection, not claude-code", () => {
+  it("describes the harness default as every detected harness, not claude-code", () => {
     const text = help();
-    expect(text).toContain("(default: auto-detect; claude-code when none is detected)");
+    expect(text).toContain("(default: every detected stable harness; claude-code when none is detected)");
     expect(text).not.toContain('(default: "claude-code")');
   });
 

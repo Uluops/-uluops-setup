@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import { mkdtemp, mkdir, writeFile, readFile, readdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -99,6 +99,13 @@ describe("checkConflicts covers every surface setup writes", () => {
     await writeFile(join(dest, name), "my own command");
     prompts.confirm.mockResolvedValue(false);
     vi.spyOn(console, "log").mockImplementation(() => undefined);
+    // The prompt only fires on a terminal (lib/interactive.ts); vitest's
+    // stdin is not one.
+    const wasTty = process.stdin.isTTY;
+    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+    onTestFinished(() => {
+      Object.defineProperty(process.stdin, "isTTY", { value: wasTty, configurable: true });
+    });
 
     await expect(checkConflicts(getProfile("claude-code"), true)).rejects.toBeInstanceOf(
       ConflictRejectedError,
