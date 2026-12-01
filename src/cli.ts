@@ -37,7 +37,9 @@ async function main(): Promise<void> {
 
   const program = new Command()
     .name("uluops-setup")
-    .description("Zero-friction installer for UluOps agentic harnesses")
+    .description(
+      "Configure UluOps in your agent harnesses (Claude Code, Codex, Gemini CLI, OpenCode)",
+    )
     .version(version)
     .option("--api-key <key>", "API key (skip prompt)")
     .option(
@@ -59,7 +61,7 @@ async function main(): Promise<void> {
     )
     .option(
       "--all-detected",
-      "Install into every detected stable harness. Canonical form; equivalent to --harness all.",
+      "Every detected stable harness (with --uninstall: every harness in the manifest). Canonical form; equivalent to --harness all.",
       false,
     )
     .addOption(
@@ -94,17 +96,24 @@ async function main(): Promise<void> {
       "--no-metrics",
       "Skip the agent-metrics hook install (no hook configured, no tool files copied)",
     )
-    .option("--skip-validation", "Accept API key without verifying", false)
+    .option(
+      "--skip-validation",
+      "Accept the API key without verifying it, and skip the API health check",
+      false,
+    )
     .option(
       "--list",
       "Show available agents and workflows without installing",
     )
     .option("--verify", "Check existing installation health")
-    .option("--uninstall", "Remove all UluOps artifacts")
+    .option(
+      "--uninstall",
+      "Remove what setup installed — files it recorded, MCP entries, the hook; never other files — for every harness in the manifest, or only --harness's. Keeps ~/.uluops/credentials.json",
+    )
     .option("--dry-run", "Show what would happen", false)
     .option(
       "--username <name>",
-      "Set your registry username (slug, required to publish) without prompting",
+      "Set your UluOps username (your personal org's slug; required to publish) without prompting",
     )
     .option("-y, --yes", "Skip confirmations", false);
 
@@ -280,11 +289,16 @@ main().catch((err: unknown) => {
   }
   if (err instanceof InstallLockHeldError) {
     console.error(chalk.yellow(`\n  ${err.message}\n`));
+    // The recovery differs by case — a live holder is reclaimed after it
+    // dies or ages out, an unverifiable one never is — so the hint comes
+    // from the error, not from one sentence that is true of only the first.
     console.error(
       chalk.dim(
-        "  Wait for the other process to finish, or — if it crashed —\n" +
-          "  the lock auto-releases after 30 minutes or when the held\n" +
-          "  PID is detected as no longer running.\n",
+        err
+          .recoveryHint()
+          .split("\n")
+          .map((l) => `  ${l}`)
+          .join("\n") + "\n",
       ),
     );
     process.exit(1);

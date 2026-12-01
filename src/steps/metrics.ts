@@ -2,7 +2,8 @@
  * Metrics Step
  *
  * Installs agent-metrics tool files and configures post-agent hooks.
- * Only active for harnesses that support hooks (currently Claude Code only).
+ * Only active for harnesses that expose a hook strategy (Claude Code and
+ * Gemini CLI).
  */
 
 import { mkdir, readdir, copyFile, rm, access, readFile } from "node:fs/promises";
@@ -18,7 +19,8 @@ function getMetricsToolDir(profile: HarnessProfile): string | null {
 }
 
 /**
- * The hook command that runs on SubagentStop.
+ * The hook command registered for the harness's hook events (for Claude Code
+ * SubagentStop and its companions; the command dispatches on the event).
  * @internal Exported for testing only — not part of the public API.
  */
 export function getHookCommand(profile: HarnessProfile): string {

@@ -137,12 +137,20 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
   });
   blank();
 
-  // Acquire the install lock before touching any shared state. Skipped on
+  // Acquire the install lock before the per-harness work. Skipped on
   // dry-run (read-only). The lock excludes a second concurrent uluops-setup
   // from racing the manifest / MCP config / shell-profile / settings.json
   // read-merge-write windows. Held across the entire multi-harness loop —
   // concurrent multi-harness installs from separate processes serialize
   // (spec §10.6).
+  //
+  // NOT before ~/.uluops/credentials.json: initContext (above) may write that
+  // file first, so two concurrent runs can race on it (atomic rename keeps
+  // the file whole; one run's key wins). Moving the lock above initContext
+  // is not contained: initContext exits the process on an auth failure
+  // (which would skip this try/finally and leave the lock held), and its
+  // prompts can sit for minutes while the lock blocks every other setup.
+  // Left as is; recorded in consumer-validate run #39 (wittgenstein F-10).
   let lock: LockHandle | null = null;
   let exitCode = 0;
   if (!opts.dryRun) {
@@ -191,7 +199,10 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
       }
 
       if (existingHarness && !existingHarness.partial) {
-        info(chalk.dim(`  Already installed at v${version} — checking for changes`));
+        // The RECORDED version: this run's version was just announced as the
+        // update target ("Updating 0.21.0 → 0.23.0"), so printing it here
+        // read as if the install were already current.
+        info(chalk.dim(`  Already installed at v${existingHarness.setupVersion} — checking for changes`));
       }
 
       // First-install conflict check, OR re-run after a partial install
@@ -365,7 +376,9 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
             harnesses: {},
           };
       manifest.version = version;
-      manifest.installedAt = now;
+      // installedAt stays the FIRST install (set above on creation only);
+      // updatedAt is this run.
+      manifest.updatedAt = now;
       manifest.shellModified = shellModified || manifest.shellModified;
 
       // Prior trees in the pre-0.19 shared local layout (`<project>/uluops/`)

@@ -32,7 +32,7 @@ import * as helpers from "../commands/helpers.js";
 import { acquireInstallLock } from "../lib/install-lock.js";
 import { loadManifest, saveManifest } from "../lib/manifest.js";
 import { maybeSetUsername } from "../steps/username.js";
-import { printSetupSummary, warn } from "../lib/display.js";
+import { printSetupSummary, warn, info } from "../lib/display.js";
 import { setProjectRoot } from "../lib/paths.js";
 import type { Manifest } from "../lib/manifest.js";
 import { getProfile } from "../harnesses/index.js";
@@ -663,5 +663,57 @@ describe("a flagless re-run inherits each harness's recorded scope", () => {
       "local",
       "global",
     ]);
+  });
+});
+
+describe("manifest times and the recorded version (F-11)", () => {
+  const prior = (): Manifest => ({
+    version: "0.21.0",
+    installedAt: "2026-11-02T10:00:00.000Z",
+    updatedAt: "2026-11-20T10:00:00.000Z",
+    shellModified: false,
+    harnesses: {
+      "claude-code": {
+        installedAt: "2026-11-20T10:00:00.000Z",
+        setupVersion: "0.21.0",
+        mcpScope: "global",
+        mcpConfigPath: "/fake/claude.json",
+        defsScope: "global",
+        defsPath: "/fake/home",
+        agents: [],
+        commands: [],
+        skills: [],
+        hooksInstalled: false,
+        hooksInstalledVersion: null,
+        partial: null,
+      },
+    },
+  });
+
+  it("keeps the FIRST install time and records this run as updatedAt", async () => {
+    mockLoadManifest.mockResolvedValue(prior());
+    await runSetup(baseOpts);
+    const saved = mockSaveManifest.mock.calls[0]![0] as Manifest;
+    expect(saved.installedAt).toBe("2026-11-02T10:00:00.000Z");
+    expect(saved.updatedAt).not.toBe("2026-11-20T10:00:00.000Z");
+    expect(Date.now() - new Date(saved.updatedAt!).getTime()).toBeLessThan(60_000);
+    // the per-harness entry is still 'last written' (verify's readiness compares against it)
+    expect(saved.harnesses["claude-code"]!.installedAt).toBe(saved.updatedAt);
+  });
+
+  it("a first install sets both to the same instant", async () => {
+    await runSetup(baseOpts);
+    const saved = mockSaveManifest.mock.calls[0]![0] as Manifest;
+    expect(saved.installedAt).toBe(saved.updatedAt);
+  });
+
+  it("'Already installed at' prints the RECORDED version, not the version being installed", async () => {
+    mockLoadManifest.mockResolvedValue(prior());
+    await runSetup(baseOpts);
+    const lines = vi.mocked(info).mock.calls.map((c) => String(c[0]));
+    expect(lines.some((l) => l.includes("Updating") && l.includes("0.21.0"))).toBe(true);
+    const already = lines.find((l) => l.includes("Already installed at"))!;
+    expect(already).toContain("v0.21.0");
+    expect(already).not.toContain("0.23.0");
   });
 });

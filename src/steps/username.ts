@@ -16,7 +16,8 @@ import { API_BASE } from "../lib/api-urls.js";
 
 // Canonical username / personal-org slug pattern, shared in spirit with
 // ops-api + ops-sdk: 1-40 chars, lowercase alphanumeric with internal hyphens
-// or underscores, must start and end alphanumeric (e.g. "ulu-labs").
+// or underscores, must start and end alphanumeric (e.g. "jane-doe").
+// The username IS the slug of the user's personal org — not a team org's.
 const USERNAME_REGEX = /^[a-z0-9](?:[a-z0-9_-]{0,38}[a-z0-9])?$/;
 
 /**
@@ -28,7 +29,7 @@ const USERNAME_REGEX = /^[a-z0-9](?:[a-z0-9_-]{0,38}[a-z0-9])?$/;
 export function validateUsername(name: string): string | true {
   if (!name.trim()) return "Username is required";
   if (!USERNAME_REGEX.test(name)) {
-    return "1-40 chars, lowercase letters/digits with internal hyphens or underscores (e.g. ulu-labs)";
+    return "1-40 chars, lowercase letters/digits with internal hyphens or underscores (e.g. jane-doe)";
   }
   return true;
 }
@@ -126,7 +127,7 @@ export async function maybeSetUsername(opts: MaybeSetUsernameOpts): Promise<void
     if (!interactive) return; // non-interactive with no flag → skip silently
     const { input } = await import("@inquirer/prompts");
     const answer = await input({
-      message: "Registry username (optional — required to publish; press Enter to skip)",
+      message: "UluOps username (your personal org's slug — optional, required to publish; press Enter to skip)",
       validate: (v: string) => (v.trim() === "" ? true : validateUsername(v)),
     });
     username = answer.trim();
@@ -140,13 +141,13 @@ export async function maybeSetUsername(opts: MaybeSetUsernameOpts): Promise<void
   }
 
   if (dryRun) {
-    emit(`  Would set registry username to "${username}".`);
+    emit(`  Would set UluOps username to "${username}".`);
     return;
   }
 
   try {
     const confirmed = await setUsername(apiKey, username);
-    emit(`  Registry username set to "${confirmed}".`);
+    emit(`  UluOps username set to "${confirmed}".`);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     emit(`  ⚠ ${message} You can set it later with "ulu auth update-profile --username <name>".`);

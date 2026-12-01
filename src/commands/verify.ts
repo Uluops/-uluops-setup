@@ -5,9 +5,10 @@ import { getVersion } from "../lib/version.js";
 
 /**
  * The `--verify` flow: prints one check line per verify-step result
- * (manifest, per-harness readiness/MCP/files/hook, API key) and exits 1
- * when any check failed. A skipped check prints with a warning glyph and
- * does not fail the run. Read-only — makes no changes.
+ * (manifest, per-harness config/MCP/files/hook, API key) and exits 1
+ * when any check failed. A skipped check prints with a warning glyph and an
+ * informational one with a neutral bullet; neither fails the run. Read-only
+ * — makes no changes.
  */
 export async function runVerify(): Promise<void> {
   const version = await getVersion();
@@ -26,6 +27,9 @@ export async function runVerify(): Promise<void> {
   for (const check of result.checks) {
     if (check.skipped) {
       warn(`${check.label}${check.detail ? ` — ${check.detail}` : ""}`);
+    } else if (check.info) {
+      // A measurement, not a verdict: neutral bullet, never a green tick.
+      info(`${chalk.dim("·")} ${check.label}${check.detail ? chalk.dim(` — ${check.detail}`) : ""}`);
     } else if (check.passed) {
       ok(`${check.label}${check.detail ? chalk.dim(` — ${check.detail}`) : ""}`);
     } else {

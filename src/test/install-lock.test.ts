@@ -172,3 +172,34 @@ describe("acquireInstallLock", () => {
     await handle.release();
   });
 });
+
+describe("InstallLockHeldError.recoveryHint — one hint per case (F-10)", () => {
+  it("a live holder: wait; reclaimed automatically when the process is gone or after the max age", () => {
+    const e = new InstallLockHeldError({ pid: 4242, hostname: "h", ageMs: 5_000 }, "/x/install.lock", 30 * 60_000);
+    expect(e.recoveryHint()).toContain("Wait for the other process");
+    expect(e.recoveryHint()).toContain("reclaimed automatically");
+    expect(e.recoveryHint()).toContain("30 minutes");
+  });
+
+  it("an unverifiable holder is NEVER reclaimed automatically, and the hint names the real path", () => {
+    const e = new InstallLockHeldError(
+      { pid: -1, hostname: "meta.json unreadable (EACCES)", ageMs: 0 },
+      "/home/u/.uluops/install.lock",
+    );
+    expect(e.recoveryHint()).toContain("never reclaimed automatically");
+    expect(e.recoveryHint()).not.toContain("30 minutes");
+    expect(e.recoveryHint()).toContain("rm -r /home/u/.uluops/install.lock");
+  });
+
+  it("acquireInstallLock throws the unverifiable case with the lock dir it was given", async () => {
+    const lockDir = join(tmpDir, "held.lock");
+    await mkdir(lockDir);
+    await mkdir(join(lockDir, "meta.json")); // a directory where the file should be: EISDIR, not ENOENT
+    const err = await acquireInstallLock({ lockDir }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(InstallLockHeldError);
+    const e = err as InstallLockHeldError;
+    expect(e.holder.pid).toBe(-1);
+    expect(e.recoveryHint()).toContain(`rm -r ${lockDir}`);
+    expect(e.recoveryHint()).not.toMatch(/30 minutes/);
+  });
+});

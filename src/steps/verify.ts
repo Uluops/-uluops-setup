@@ -13,14 +13,29 @@ import {
 import { checkMcpPackageAvailability } from "../lib/config-merger.js";
 import { rerunCommand, rerunCommandsFor } from "../lib/rerun.js";
 
+/**
+ * One row of the report. Three states besides plain pass/fail:
+ *  - `skipped` — a check that could not run. `passed: true` (it never fails
+ *    the run on its own); rendered with a warning glyph, so "not checked"
+ *    never reads as "fine".
+ *  - `info` — a measurement, not a judgement. `passed: true`; rendered with
+ *    a neutral bullet, never a green tick.
+ *  - otherwise `passed` decides: ✓ or ✗.
+ * `VerifyResult.ok` is DERIVED from the rows (every row `passed`), so a ✗ row
+ * cannot sit above "All checks passed." — until 0.23.0 `ok` was kept by hand
+ * beside the rows and the two could disagree (run #39, wittgenstein F-17).
+ */
+export interface VerifyCheck {
+  label: string;
+  passed: boolean;
+  skipped?: boolean;
+  info?: boolean;
+  detail?: string;
+}
+
 export interface VerifyResult {
   ok: boolean;
-  /**
-   * `skipped` marks a check that could not run. It carries `passed: true` so
-   * it never fails the run on its own, and the renderer shows it with a
-   * warning glyph rather than a tick, so "not checked" never reads as "fine".
-   */
-  checks: { label: string; passed: boolean; skipped?: boolean; detail?: string }[];
+  checks: VerifyCheck[];
   /**
    * Commands that re-run setup over the installed harnesses without moving
    * them (one per scope group; see lib/rerun.ts). Empty when there is no
@@ -119,13 +134,15 @@ async function checkApiKey(checks: CheckList): Promise<boolean> {
 }
 
 /**
- * Readiness probe: did the harness pick up the config after install?
- * The proxy signal is `configFile.mtimeMs > installedAt + 100ms` — a config
- * touched after install means the harness wrote it back during startup.
- * Always passes (true) — readiness state is reported in `detail`, not the
- * boolean — so the caller never fails the run on this alone. Only the
- * "installedAt is corrupt" branch returns false, because that indicates
- * the manifest itself is broken.
+ * Config-changed-since-install row. What is measured is only this:
+ * `configFile.mtimeMs > installedAt + 100ms`. A config rewritten after
+ * install MAY mean the harness read it and wrote it back at startup (Claude
+ * Code rewrites ~/.claude.json) — or that anything else touched the file —
+ * and an untouched config says nothing about whether the harness has been
+ * restarted (a project-local `.mcp.json` is never rewritten). So the row is
+ * informational: it never claims the harness "loaded" anything, and never
+ * passes or fails the run. Only the "installedAt is corrupt" branch fails,
+ * because that indicates the manifest itself is broken.
  */
 async function checkReadiness(
   profile: HarnessProfileLike,
@@ -146,11 +163,14 @@ async function checkReadiness(
       return false;
     }
 
-    const isReady = configTime > installedTime + 100;
+    const changed = configTime > installedTime + 100;
     checks.push({
-      label: `[${profile.displayName}] Readiness`,
+      label: `[${profile.displayName}] Config since install`,
       passed: true,
-      detail: isReady ? "Active (loaded)" : "Waiting for restart",
+      info: true,
+      detail: changed
+        ? "config file changed since install — restart the harness if you haven't"
+        : "config file unchanged since install — restart the harness to load it",
     });
     return true;
   } catch {
@@ -396,7 +416,6 @@ async function verifyHarness(
 /** Run all verification checks against the current installation and return structured results. */
 export async function verify(): Promise<VerifyResult> {
   const checks: VerifyResult["checks"] = [];
-  let allOk = true;
 
   // 1. Manifest
   const manifest = await loadManifest();
@@ -408,19 +427,27 @@ export async function verify(): Promise<VerifyResult> {
     });
     return { ok: false, checks, fixCommands: [] };
   }
+  // installedAt is the first install and updatedAt the last run (0.23.0+);
+  // a manifest without updatedAt predates both, and its installedAt is its
+  // last run (see Manifest.installedAt).
+  const day = (iso: string): string => iso.split("T")[0] ?? iso;
+  const when = manifest.updatedAt
+    ? day(manifest.updatedAt) === day(manifest.installedAt)
+      ? `installed ${day(manifest.installedAt)}`
+      : `first installed ${day(manifest.installedAt)}, last run ${day(manifest.updatedAt)}`
+    : `last run ${day(manifest.installedAt)}`;
   checks.push({
-    label: `Manifest found (v${manifest.version}, installed ${manifest.installedAt.split("T")[0]})`,
+    label: `Manifest found (v${manifest.version}, ${when})`,
     passed: true,
   });
 
   // 2. Per-harness checks
   for (const [harnessName, hm] of Object.entries(manifest.harnesses)) {
-    const ok = await verifyHarness(harnessName, hm, checks);
-    if (!ok) allOk = false;
+    await verifyHarness(harnessName, hm, checks);
   }
 
   // 3. API key (harness-agnostic)
-  if (!(await checkApiKey(checks))) allOk = false;
+  await checkApiKey(checks);
 
   // MCP client packages resolvable on npm. The harness runs `npx -y <spec>`
   // at startup, so a pin npm does not have means the MCP servers fail to
@@ -440,7 +467,6 @@ export async function verify(): Promise<VerifyResult> {
         passed: false,
         detail: `not published on npm (HTTP 404): ${missing.join(", ")} — MCP servers will fail to start`,
       });
-      allOk = false;
     }
     if (unreachable.length > 0) {
       checks.push({
@@ -464,5 +490,5 @@ export async function verify(): Promise<VerifyResult> {
   const fixCommands = rerunCommandsFor(
     Object.entries(manifest.harnesses).map(([name, hm]) => [name, hm] as const),
   );
-  return { ok: allOk, checks, fixCommands };
+  return { ok: checks.every((c) => c.passed), checks, fixCommands };
 }

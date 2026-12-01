@@ -193,3 +193,41 @@ describe("installMetrics — orchestration", () => {
     await expect(readFile(toolDir, "utf-8")).rejects.toThrow();
   });
 });
+
+describe("hook-type probe is Claude Code's (F-18)", () => {
+  const gemini = () =>
+    ({
+      name: "gemini-cli",
+      displayName: "Gemini CLI",
+      hooks: { install: async () => true, remove: async () => {}, check: async () => false },
+      paths: { toolsDir: join(tmpDir, "gem-tools"), settingsPath: join(tmpDir, "gem-settings.json") },
+    }) as unknown as HarnessProfile;
+  const claude = () =>
+    ({
+      name: "claude-code",
+      displayName: "Claude Code",
+      hooks: { install: async () => true, remove: async () => {}, check: async () => false },
+      paths: { toolsDir: join(tmpDir, "cc-tools"), settingsPath: join(tmpDir, "cc-settings.json") },
+    }) as unknown as HarnessProfile;
+
+  async function warnings(profile: HarnessProfile): Promise<string[]> {
+    const { vi } = await import("vitest");
+    const spy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    process.env["ULUOPS_HOOK_TYPE"] = "NotAHookType";
+    try {
+      await configureMetricsStep(profile, { dryRun: true });
+      return spy.mock.calls.map((c) => String(c[0]));
+    } finally {
+      delete process.env["ULUOPS_HOOK_TYPE"];
+      spy.mockRestore();
+    }
+  }
+
+  it("Gemini CLI ignores ULUOPS_HOOK_TYPE, so it gets no warning about it", async () => {
+    expect((await warnings(gemini())).some((l) => l.includes("Metrics may silently fail"))).toBe(false);
+  });
+
+  it("Claude Code still warns (positive control: the probe is live)", async () => {
+    expect((await warnings(claude())).some((l) => l.includes("Metrics may silently fail"))).toBe(true);
+  });
+});

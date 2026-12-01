@@ -98,7 +98,8 @@ export interface McpConfigStrategy {
 
 /**
  * Hook strategy for harnesses that support post-agent execution hooks.
- * Currently only Claude Code supports this (SubagentStop event).
+ * Today: Claude Code (SubagentStop, plus the SubagentStart and — with
+ * agent-metrics 0.14.0+ — PreToolUse companions) and Gemini CLI (AfterTool).
  */
 export interface HookStrategy {
   /**

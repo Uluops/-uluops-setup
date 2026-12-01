@@ -8,7 +8,7 @@ vi.mock("@inquirer/prompts", () => ({ confirm: prompts.confirm }));
 
 import { findProjectRoot, setProjectRoot, localDefsRoot } from "../lib/paths.js";
 import { installAgents } from "../steps/agents.js";
-import { checkConflicts, installCommandsDefs } from "../commands/helpers.js";
+import { checkConflicts, installAgentsDefs, installCommandsDefs } from "../commands/helpers.js";
 import { ConflictRejectedError } from "../commands/errors.js";
 import { getProfile } from "../harnesses/index.js";
 
@@ -139,5 +139,22 @@ describe("harnesses without slash commands", () => {
     const text = spy.mock.calls.map((c) => String(c[0]).replace(/\u001b\[[0-9;]*m/g, "")).join("\n");
     expect(text).toContain("No slash commands ship for OpenCode");
     expect(text).not.toContain("coming soon");
+  });
+});
+
+describe("--local-defs prints the resolved path (F-8)", () => {
+  it("names <project root>/uluops/<harness>/…, not ./uluops/<harness>/…", async () => {
+    await mkdir(join(tmp, ".git"));
+    const deep = join(tmp, "a", "b");
+    await mkdir(deep, { recursive: true });
+    vi.spyOn(process, "cwd").mockReturnValue(deep); // run from a subdirectory
+    const spy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    await installAgentsDefs(getProfile("claude-code"), { localDefs: true, dryRun: true });
+    await installCommandsDefs(getProfile("claude-code"), { localDefs: true, dryRun: true });
+    // eslint-disable-next-line no-control-regex
+    const text = spy.mock.calls.map((c) => String(c[0]).replace(/\u001b\[[0-9;]*m/g, "")).join("\n");
+    expect(text).toContain(`agents → ${tmp}/uluops/claude-code/agents/`);
+    expect(text).toContain(`commands → ${tmp}/uluops/claude-code/commands/`);
+    expect(text).not.toContain("./uluops/");
   });
 });

@@ -305,3 +305,24 @@ describe("printSetupSummary — dry run", () => {
     expect(out).not.toMatch(/\] installed/);
   });
 });
+
+describe("printSetupSummary — restart line with --local-defs (F-8)", () => {
+  it("does not promise agents load when the definitions are in the project folder", async () => {
+    await printSetupSummary({
+      results: [okResult("opencode", "OpenCode", { agents: 23 })],
+      scopes: { opencode: { mcpScope: "global", defsScope: "local" } },
+    });
+    const out = output();
+    expect(out).toContain("Restart OpenCode to load the MCP servers.");
+    expect(out).not.toContain("to load agents");
+    expect(out).toMatch(/definitions were copied to .*\/uluops\/opencode\/, which setup does not point OpenCode at/);
+  });
+
+  it("a global-defs install still says 'to load agents' (control)", async () => {
+    await printSetupSummary({
+      results: [okResult("opencode", "OpenCode", { agents: 23 })],
+      scopes: { opencode: { mcpScope: "global", defsScope: "global" } },
+    });
+    expect(output()).toContain("Restart OpenCode to load agents.");
+  });
+});

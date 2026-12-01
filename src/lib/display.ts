@@ -2,6 +2,7 @@ import chalk from "chalk";
 import { getAgentCommands, getWorkflowCommands } from "./asset-catalog.js";
 import type { PerHarnessResult } from "../commands/per-harness.js";
 import { rerunCommand, rerunCommandsFor, type RerunScope } from "./rerun.js";
+import { localDefsRoot } from "./paths.js";
 
 const ok = (msg: string) => console.log(`  ${chalk.green("✓")} ${msg}`);
 const warn = (msg: string) => console.log(`  ${chalk.yellow("⚠")} ${msg}`);
@@ -196,7 +197,22 @@ export async function printSetupSummary(input: {
   } else if (restartTargets.length > 0) {
     const names = restartTargets.map((r) => r.profile.displayName).join(", ");
     const verb = restartTargets.length === 1 ? "Restart" : "Restart each of";
-    console.log(`  ${chalk.yellow.bold(`${verb} ${names} to load agents.`)}`);
+    // --local-defs puts the definitions in <project root>/uluops/<harness>/.
+    // Setup configures no harness to read that folder (only the MCP config
+    // entries are registered), so a restart loads the MCP servers there, not
+    // the agents — do not promise agents.
+    const localDefs = restartTargets.filter(
+      (r) => scopeOf(r.harnessName).defsScope === "local",
+    );
+    const what = localDefs.length === restartTargets.length ? "the MCP servers" : "agents";
+    console.log(`  ${chalk.yellow.bold(`${verb} ${names} to load ${what}.`)}`);
+    for (const r of localDefs) {
+      info(
+        chalk.dim(
+          `${r.profile.displayName}: definitions were copied to ${await localDefsRoot(r.harnessName)}/, which setup does not point ${r.profile.displayName} at — it will not load them from there.`,
+        ),
+      );
+    }
     console.log();
   }
 }

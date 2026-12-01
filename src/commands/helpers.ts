@@ -158,7 +158,11 @@ export async function initContext(opts: {
         source: credsSource,
         dryRun: opts.dryRun,
       });
-      if (!opts.dryRun) ok("Credentials saved → ~/.uluops/credentials.json");
+      if (!opts.dryRun) {
+        ok(
+          `Credentials saved → ~/.uluops/credentials.json${opts.skipValidation ? " (key not verified)" : ""}`,
+        );
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       warn(`Could not save credentials to ~/.uluops/credentials.json: ${msg}`);
@@ -171,7 +175,10 @@ export async function initContext(opts: {
           "  Your key was generated but is not on disk for @uluops/cli to read.",
         );
         warn(
-          "  Copy it from the MCP config block written above (look for ULUOPS_API_KEY)",
+          "  It will be written into the MCP config entries this run creates next (the ULUOPS_API_KEY",
+        );
+        warn(
+          "  value of the uluops-tracker and uluops-registry servers) — copy it from there,",
         );
         warn("  or pass --skip-validation --api-key <key> on the next run.");
       }
@@ -205,7 +212,7 @@ export async function installAgentsDefs(
   if (res.skipped > 0) parts.push(`${res.skipped} unchanged`);
   if (res.removed > 0) parts.push(`${res.removed} removed`);
   const dest = opts.localDefs
-    ? `./uluops/${profile.name}/agents/`
+    ? `${await localDefsRoot(profile.name)}/agents/`
     : `${profile.paths.agentsDir.replace(process.env["HOME"] ?? "", "~")}/`;
   ok(
     `${res.files.length} agents → ${dest}${parts.length ? ` (${parts.join(", ")})` : ""}`,
@@ -248,7 +255,7 @@ export async function installCommandsDefs(
   if (res.skipped > 0) parts.push(`${res.skipped} unchanged`);
   if (res.removed > 0) parts.push(`${res.removed} removed`);
   const dest = opts.localDefs
-    ? `./uluops/${profile.name}/commands/`
+    ? `${await localDefsRoot(profile.name)}/commands/`
     : `${profile.paths.commandsDir.replace(process.env["HOME"] ?? "", "~")}/`;
   ok(
     `${res.files.length} commands → ${dest}${parts.length ? ` (${parts.join(", ")})` : ""}`,
@@ -276,7 +283,7 @@ export async function installSkillsDefs(
   if (res.skipped > 0) parts.push(`${res.skipped} unchanged`);
   if (res.removed > 0) parts.push(`${res.removed} removed`);
   const dest = opts.localDefs
-    ? `./uluops/${profile.name}/skills/`
+    ? `${await localDefsRoot(profile.name)}/skills/`
     : `${(profile.paths.skillsDir ?? "").replace(process.env["HOME"] ?? "", "~")}/`;
   ok(
     `${res.files.length} skills → ${dest}${parts.length ? ` (${parts.join(", ")})` : ""}`,
@@ -287,7 +294,7 @@ export async function installSkillsDefs(
   return res;
 }
 
-/** Install agent-metrics hook and tool files (Claude Code only). */
+/** Install the agent-metrics hook and tool files (harnesses with a hook strategy: Claude Code, Gemini CLI). */
 export async function configureMetricsStep(
   profile: HarnessProfile,
   opts: { dryRun: boolean; noMetrics?: boolean },
@@ -322,8 +329,13 @@ export async function configureMetricsStep(
     };
   }
 
-  const probe = probeHookSupport();
-  if (probe.warning) warn(probe.warning);
+  // The hook-type probe validates ULUOPS_HOOK_TYPE, which only Claude Code
+  // reads (Gemini CLI's hook is registered under a fixed AfterTool event), so
+  // probing for any other harness warns about a setting that harness ignores.
+  if (profile.name === "claude-code") {
+    const probe = probeHookSupport();
+    if (probe.warning) warn(probe.warning);
+  }
 
   const res = await installMetrics(profile, opts.dryRun);
   if (res.hookConfigured) {

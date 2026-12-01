@@ -535,3 +535,96 @@ describe("re-run hints keep the recorded scope", () => {
   });
 });
 
+
+describe("config-since-install row and derived ok (F-5, F-17)", () => {
+  async function healthy(installedAt: string): Promise<void> {
+    const defsPath = join(tmpDir, "defs");
+    await mkdir(join(defsPath, "agents"), { recursive: true });
+    const configPath = join(tmpDir, "claude.json");
+    await writeFile(
+      configPath,
+      JSON.stringify({
+        mcpServers: {
+          "uluops-tracker": { command: "npx", args: [], env: {} },
+          "uluops-registry": { command: "npx", args: [], env: {} },
+        },
+      }),
+    );
+    const m = makeManifest(defsPath, configPath);
+    m.harnesses["claude-code"]!.installedAt = installedAt;
+    mockLoadManifest.mockResolvedValue(m);
+  }
+  const rowFor = (r: Awaited<ReturnType<typeof verify>>) =>
+    r.checks.find((c) => c.label.startsWith("[Claude Code] Config since install"))!;
+
+  it("never claims the harness 'loaded' anything: an mtime measurement, informational", async () => {
+    await healthy("2026-05-01T00:00:00Z"); // config written long after install
+    const row = rowFor(await verify());
+    expect(row.info).toBe(true);
+    expect(row.passed).toBe(true);
+    expect(row.detail).toContain("config file changed since install");
+    expect(row.detail).not.toMatch(/loaded|Active/);
+  });
+
+  it("says so when the config is unchanged since install, still informational", async () => {
+    await healthy(new Date(Date.now() + 60_000).toISOString());
+    const row = rowFor(await verify());
+    expect(row.info).toBe(true);
+    expect(row.passed).toBe(true);
+    expect(row.detail).toContain("unchanged since install");
+    expect(row.detail).not.toMatch(/Waiting/);
+  });
+
+  it("ok is derived: it is true exactly when every row passed (no ✗ above 'All checks passed')", async () => {
+    await healthy("2026-05-01T00:00:00Z");
+    const good = await verify();
+    expect(good.checks.every((c) => c.passed)).toBe(true);
+    expect(good.ok).toBe(true);
+
+    // Break one thing: a manifest agent that is not on disk.
+    const defsPath = join(tmpDir, "defs");
+    const broken = makeManifest(defsPath, join(tmpDir, "claude.json"), { agents: ["gone.md"] });
+    mockLoadManifest.mockResolvedValue(broken);
+    const bad = await verify();
+    expect(bad.checks.some((c) => !c.passed)).toBe(true);
+    expect(bad.ok).toBe(false);
+  });
+
+  it("an unreachable npm adds a skipped row, not a failed one, and the run stays ok", async () => {
+    await healthy("2026-05-01T00:00:00Z");
+    globalThis.fetch = vi.fn().mockImplementation((url: string | URL) =>
+      String(url).includes("registry.npmjs.org")
+        ? Promise.reject(new TypeError("fetch failed"))
+        : Promise.resolve({ ok: true, status: 200, json: async () => ({ data: { email: "v@t" } }) } as unknown as Response),
+    );
+    const r = await verify();
+    expect(r.checks.filter((c) => !c.passed)).toHaveLength(0);
+    expect(r.ok).toBe(true);
+  });
+});
+
+describe("manifest row says which date it is (F-11)", () => {
+  async function setup(extra: Partial<Manifest>): Promise<void> {
+    const defsPath = join(tmpDir, "defs");
+    await mkdir(join(defsPath, "agents"), { recursive: true });
+    const configPath = join(tmpDir, "claude.json");
+    await writeFile(configPath, JSON.stringify({ mcpServers: { "uluops-tracker": {}, "uluops-registry": {} } }));
+    mockLoadManifest.mockResolvedValue({ ...makeManifest(defsPath, configPath), ...extra });
+  }
+
+  it("with updatedAt: first install and last run", async () => {
+    await setup({ installedAt: "2026-11-02T10:00:00Z", updatedAt: "2026-12-01T09:00:00Z" });
+    const r = await verify();
+    expect(r.checks[0]!.label).toBe("Manifest found (v0.3.0, first installed 2026-11-02, last run 2026-12-01)");
+  });
+
+  it("same day: just 'installed'", async () => {
+    await setup({ installedAt: "2026-12-01T08:00:00Z", updatedAt: "2026-12-01T09:00:00Z" });
+    expect((await verify()).checks[0]!.label).toBe("Manifest found (v0.3.0, installed 2026-12-01)");
+  });
+
+  it("a manifest from before 0.23.0 (no updatedAt): its date is the last run, and it says so", async () => {
+    await setup({ installedAt: "2026-11-02T10:00:00Z" });
+    expect((await verify()).checks[0]!.label).toBe("Manifest found (v0.3.0, last run 2026-11-02)");
+  });
+});

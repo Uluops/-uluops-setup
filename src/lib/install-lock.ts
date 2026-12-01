@@ -50,7 +50,20 @@ interface LockMeta {
   startedAt: number;
 }
 
-/** Thrown when another process holds the lock and waiting has exhausted. */
+/**
+ * Thrown when another process holds the lock and waiting has exhausted.
+ *
+ * Three cases, told apart by `holder.pid` because they recover differently:
+ *  - live (`pid > 0`): a verified holder inside the max age. Wait for it. If
+ *    it crashed, the next run reclaims the lock by itself once the PID is gone
+ *    (same machine) or the lock is older than the max age.
+ *  - unverifiable (`pid === -1`, a reason in `hostname`): the lock exists but
+ *    its owner could not be read. Never reclaimed automatically — stealing a
+ *    possibly-live lock would disarm the mutual exclusion — so the recovery is
+ *    manual: remove the directory.
+ *  - contended (`pid === -1`, `hostname === "unknown"`): the lock changed
+ *    hands between our checks. Just run again.
+ */
 export class InstallLockHeldError extends Error {
   constructor(
     public readonly holder: {
@@ -58,13 +71,35 @@ export class InstallLockHeldError extends Error {
       hostname: string;
       ageMs: number;
     },
+    /** The lock directory, so the recovery hint can name the real path. */
+    public readonly lockDir: string = getInstallLockDir(),
+    private readonly maxAgeMs: number = DEFAULT_MAX_AGE_MS,
   ) {
     super(
       holder.pid > 0
         ? `Another uluops-setup process is already running (PID ${holder.pid} on ${holder.hostname}, started ${Math.round(holder.ageMs / 1000)}s ago).`
-        : `Another uluops-setup process appears to be running but could not be identified (${holder.hostname}). If no other setup is running, re-run in a moment or remove ~/.uluops/install.lock manually.`,
+        : holder.hostname === "unknown"
+          ? `The uluops-setup install lock changed hands while it was being checked.`
+          : `Another uluops-setup process appears to be running but its lock could not be verified (${holder.hostname}).`,
     );
     this.name = "InstallLockHeldError";
+  }
+
+  /** What to do next, matching the case (see the class comment). */
+  recoveryHint(): string {
+    if (this.holder.pid > 0) {
+      return (
+        "Wait for the other process to finish. If it crashed, the lock is reclaimed automatically once that\n" +
+        `process is no longer running (same machine) or after ${Math.round(this.maxAgeMs / 60_000)} minutes — just run again then.`
+      );
+    }
+    if (this.holder.hostname === "unknown") {
+      return "Run it again.";
+    }
+    return (
+      "This lock is never reclaimed automatically, because its owner could not be verified.\n" +
+      `If no other setup is running, remove it and run again:  rm -r ${this.lockDir}`
+    );
   }
 }
 
@@ -135,19 +170,31 @@ export async function acquireInstallLock(
     }
 
     if (verdict.kind === "live") {
-      throw new InstallLockHeldError({
-        pid: verdict.meta.pid,
-        hostname: verdict.meta.hostname,
-        ageMs: Date.now() - verdict.meta.startedAt,
-      });
+      throw new InstallLockHeldError(
+        {
+          pid: verdict.meta.pid,
+          hostname: verdict.meta.hostname,
+          ageMs: Date.now() - verdict.meta.startedAt,
+        },
+        lockDir,
+        maxAgeMs,
+      );
     }
     // "held" — present but unverifiable (unreadable meta). Never reclaim:
     // stealing a possibly-live lock disarms the mutual exclusion.
-    throw new InstallLockHeldError({ pid: -1, hostname: verdict.reason, ageMs: 0 });
+    throw new InstallLockHeldError(
+      { pid: -1, hostname: verdict.reason, ageMs: 0 },
+      lockDir,
+      maxAgeMs,
+    );
   }
 
   // Both attempts exhausted without acquiring.
-  throw new InstallLockHeldError({ pid: -1, hostname: "unknown", ageMs: 0 });
+  throw new InstallLockHeldError(
+    { pid: -1, hostname: "unknown", ageMs: 0 },
+    lockDir,
+    maxAgeMs,
+  );
 }
 
 type Verdict =

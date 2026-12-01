@@ -65,7 +65,21 @@ export interface HarnessManifest {
 /** Top-level manifest with per-harness entries. */
 export interface Manifest {
   version: string;
+  /**
+   * When setup first created this manifest. From 0.23.0 it is kept across
+   * re-runs; before, every run rewrote it, so on a manifest that has no
+   * `updatedAt` it is the date of the LAST run before the upgrade, not of
+   * the first install. (Per-harness `installedAt` is unchanged: it is still
+   * the last time that harness's entry was written, which `--verify`'s
+   * readiness row compares the config file's mtime against.)
+   */
   installedAt: string;
+  /**
+   * When setup last ran against this manifest (0.23.0+). Optional, so no
+   * migration: older setup versions ignore it, and its absence means the
+   * manifest predates it.
+   */
+  updatedAt?: string;
   shellModified: boolean;
   harnesses: Record<HarnessInstanceKey, HarnessManifest>;
   /**

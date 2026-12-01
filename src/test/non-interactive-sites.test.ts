@@ -110,3 +110,24 @@ describe("signup follows the one definition", () => {
     expect(signupMock).not.toHaveBeenCalled();
   });
 });
+
+describe("--skip-validation is visible in the credentials line (dx #4)", () => {
+  it("says the saved key was not verified", async () => {
+    tty(false);
+    vi.doMock("../steps/auth.js", async (orig) => ({
+      ...(await orig<typeof import("../steps/auth.js")>()),
+      resolveApiKey: async () => ({ apiKey: "ulr_k", email: null }),
+      hasCredentialsFile: async () => false,
+      writeCredentialsFile: async () => undefined,
+    }));
+    vi.resetModules();
+    const { initContext: freshInit } = await import("../commands/helpers.js");
+    await freshInit({ signup: false, skipValidation: true, yes: true, apiKey: "ulr_k", dryRun: false });
+    const out = (console.log as unknown as { mock: { calls: unknown[][] } }).mock.calls
+      // eslint-disable-next-line no-control-regex
+      .map((c) => String(c[0]).replace(/\u001b\[[0-9;]*m/g, ""))
+      .join("\n");
+    expect(out).toContain("Credentials saved → ~/.uluops/credentials.json (key not verified)");
+    vi.doUnmock("../steps/auth.js");
+  });
+});
