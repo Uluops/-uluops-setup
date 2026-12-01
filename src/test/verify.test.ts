@@ -562,7 +562,7 @@ describe("config-since-install row and derived ok (F-5, F-17)", () => {
     const row = rowFor(await verify());
     expect(row.info).toBe(true);
     expect(row.passed).toBe(true);
-    expect(row.detail).toContain("config file changed since install");
+    expect(row.detail).toContain("modified after install");
     expect(row.detail).not.toMatch(/loaded|Active/);
   });
 
@@ -571,7 +571,7 @@ describe("config-since-install row and derived ok (F-5, F-17)", () => {
     const row = rowFor(await verify());
     expect(row.info).toBe(true);
     expect(row.passed).toBe(true);
-    expect(row.detail).toContain("unchanged since install");
+    expect(row.detail).toContain("not modified after install");
     expect(row.detail).not.toMatch(/Waiting/);
   });
 

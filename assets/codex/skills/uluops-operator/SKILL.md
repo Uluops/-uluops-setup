@@ -5,12 +5,12 @@ description: "Use when operating inside UluOps from Codex: using UluOps MCP tool
 
 # UluOps Operator
 
-UluOps is the operations layer for agentic work. UluOps turns agent runs into tracked findings — scored, fingerprinted, and carried forward until they're resolved.
+UluOps turns agent runs into tracked findings — scored, fingerprinted, and carried forward until they're resolved.
 
-Use this skill as the operating map for UluOps in Codex. It has three main surfaces:
+Use this skill as the operating map for UluOps — the operations layer for agentic work — in Codex. It has three main surfaces:
 
-- **Registry**: source of truth for agents, commands, workflows, pipelines, versions, dependencies, and harness-specific rendering.
-- **Tracker**: source of truth for projects, runs, issues, analysis summaries, analysis records, reliability, and lifecycle.
+- **Registry**: the source of truth for agents, commands, workflows, pipelines, versions, dependencies, and harness-specific rendering. Rendered Codex assets are working copies and can drift.
+- **Tracker**: projects, runs, issues, analysis summaries, analysis records, reliability, and lifecycle.
 - **RAH**: statistical and higher-order analysis over registry/tracker state.
 
 Prefer MCP tools for tracker/registry state changes already exposed in the session. Prefer the `ulu` CLI for rendering definitions, execution surfaces not exposed by MCP, and machine-readable scripting.
@@ -23,7 +23,7 @@ Prefer MCP tools for tracker/registry state changes already exposed in the sessi
 | Update tracker issue status or add notes | `mcp__uluops_tracker` | Use structured status updates with concise resolution reasons. |
 | Save Codex agent/pipeline output to tracker | `mcp__uluops_tracker` | Shape recommendations/issues/analysis records explicitly; preserve custom record types when supported. |
 | Query registry definitions, versions, dependencies | `mcp__uluops_registry` or `ulu` | Use MCP for lightweight lookups; CLI when rendered output or JSON scripting is needed. |
-| Render definitions for Codex | `ulu def get ... --rendered --target codex` | Registry remains source of truth; rendered files are working copies. |
+| Render definitions for Codex | `ulu def get ... --rendered --target codex` | Re-render on demand rather than editing the copies. |
 | Execute UluOps definitions directly | `ulu exec ...` | Use when the user explicitly wants CLI execution rather than Codex subagents. |
 | Analyze cross-run/project patterns | `mcp__rah` | Use for statistical or trend questions when exposed. |
 
@@ -36,7 +36,8 @@ Codex does not have Claude-style slash commands as the primary reusable surface.
 - Use **skills** for stable UluOps workflows that should trigger naturally in Codex.
 - Use rendered **agent TOML** as source material for spawning Codex subagents.
 - Treat rendered commands, workflows, and pipelines as **orchestration instructions**. For Codex, they may need to become skills or be executed stepwise by Codex rather than copied as slash commands.
-- Do not bulk-install every registry definition as a skill. Keep registry as source of truth and render on demand unless a workflow is stable and high-value.
+- Do not bulk-install every registry definition as a skill. Keep stable, high-value workflows as skills and render the broad, changing catalog on demand.
+- Use exact versions when reproducibility matters, and read a pipeline's dependencies (`ulu deps pipeline <name>`) before running it.
 
 Default Codex global paths:
 
@@ -75,9 +76,9 @@ Tracker reads via CLI when MCP does not expose the needed surface:
 
 ```bash
 ulu projects list --json
-ulu issues list uluops-plans --status open --json
-ulu runs list uluops-plans --json
-ulu analytics burndown --project uluops-plans --days 30 --json
+ulu issues list my-project --status open --json
+ulu runs list my-project --json
+ulu analytics burndown --project my-project --days 30 --json
 ```
 
 ## Canonical Loop
@@ -127,7 +128,7 @@ For top-issue workflows:
 1. Query open issues for the project with `priority: "all"` or the requested severity.
 2. Sort by tracker order unless the user requests a different ordering.
 3. Investigate each issue against the artifact or code.
-4. Patch the source of truth, not only the generated tracker text.
+4. Patch the artifact or code itself, not only the generated tracker text.
 5. Bulk update statuses only after the fixes are in place.
 
 Good resolution reasons are short and concrete:
@@ -136,23 +137,11 @@ Good resolution reasons are short and concrete:
 Resolved in plans/example.md by adding skipMissing runtime semantics and validation coverage.
 ```
 
-## Registry And Definition Hygiene
-
-- Registry definitions are source of truth; rendered Codex assets can drift.
-- Use exact versions when reproducibility matters.
-- Use dependencies to understand pipelines before running them.
-- For Codex, a pipeline may be better represented as a skill recipe than a slash command or a static TOML file.
-- Keep stable, high-value Codex workflows as skills. Keep broad, changing catalogs in the registry.
-
 ## Naming Discipline
 
 Use canonical project/repo/service names from tracker or registry when available. Do not invent aliases in specs or issue closures. If names disagree across artifacts, fix the source artifact or call out the mismatch explicitly.
 
-Current known canonical examples:
-
-- Tracker project: `uluops-plans`
-- Tracker API service/repo in specs: `ops-uluops-api`
-- Registry frontend: `ops-uluops-registry`
+For example: if the tracker project is `my-service`, use `my-service` in run saves and issue closures, and the repo name the project actually uses (`my-service-api`) rather than a shortened or invented alias.
 
 ## Safety
 

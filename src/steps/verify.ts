@@ -169,8 +169,8 @@ async function checkReadiness(
       passed: true,
       info: true,
       detail: changed
-        ? "config file changed since install — restart the harness if you haven't"
-        : "config file unchanged since install — restart the harness to load it",
+        ? "config file modified after install — restart the harness if you haven't since"
+        : "config file not modified after install — restart the harness to load it",
     });
     return true;
   } catch {

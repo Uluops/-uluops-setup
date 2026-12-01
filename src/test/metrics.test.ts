@@ -231,3 +231,35 @@ describe("hook-type probe is Claude Code's (F-18)", () => {
     expect((await warnings(claude())).some((l) => l.includes("Metrics may silently fail"))).toBe(true);
   });
 });
+
+describe("install disclosure lists everything the hook captures (F-7)", () => {
+  async function disclosure(name: string): Promise<string> {
+    const { vi } = await import("vitest");
+    const spy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const profile = {
+      name,
+      displayName: name,
+      hooks: { install: async () => true, remove: async () => {}, check: async () => false },
+      paths: { toolsDir: join(tmpDir, `${name}-tools`), settingsPath: join(tmpDir, `${name}-settings.json`) },
+    } as unknown as HarnessProfile;
+    try {
+      await configureMetricsStep(profile, { dryRun: true });
+      return spy.mock.calls.map((c) => String(c[0])).join("\n");
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it("Claude Code: names the [target:] paths and content hashes, and still says nothing is sent", async () => {
+    const out = await disclosure("claude-code");
+    expect(out).toContain("paths and content hashes of files an");
+    expect(out).toContain("[target:");
+    expect(out).toContain("(nothing is sent)");
+  });
+
+  it("Gemini CLI has no PreToolUse hook, so its disclosure does not claim [target:] capture", async () => {
+    const out = await disclosure("gemini-cli");
+    expect(out).not.toContain("[target:");
+    expect(out).toContain("(nothing is sent)");
+  });
+});

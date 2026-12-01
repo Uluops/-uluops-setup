@@ -352,10 +352,16 @@ export async function configureMetricsStep(
         : `Agent metrics → ${toolPath}/ (${parts.join(", ")})`,
     );
     // Disclosure, not decoration: the hook captures execution metadata to a
-    // LOCAL buffer and sends nothing itself — say so where it's installed.
+    // LOCAL buffer and sends nothing itself — say so where it's installed,
+    // and say ALL of what it captures: besides token/duration metadata, the
+    // paths and content hashes of files an agent's prompt names with
+    // [target:<kind>:<path>] (the PreToolUse hook, agent-metrics 0.14.0+).
     info(
       chalk.dim(
-        "  Captures agent token/duration metadata to a local buffer (nothing is sent).\n" +
+        (profile.name === "claude-code"
+          ? "  Captures agent token/duration metadata, plus the paths and content hashes of files an\n" +
+            "  agent's prompt names with [target:…], to a local buffer (nothing is sent).\n"
+          : "  Captures agent token/duration metadata to a local buffer (nothing is sent).\n") +
           "  Skip with --no-metrics · uluops.ai/privacy",
       ),
     );

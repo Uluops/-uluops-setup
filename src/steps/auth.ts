@@ -15,6 +15,9 @@ export interface AuthResult {
  * Expected API-key prefix, overridable via ULUOPS_KEY_PREFIX for dev/test
  * environments whose local API mints differently-prefixed keys.
  *
+ * INTERNAL: ULUOPS_KEY_PREFIX is a development override and is deliberately
+ * not documented in the README's environment-variable table.
+ *
  * ADVISORY ONLY — deliberate divergence from @uluops/sdk-core, which
  * hardcodes "ulr_". The prefix here gates nothing: a mismatched key gets a
  * hint in the prompt and a proceed-anyway warning, and server validation

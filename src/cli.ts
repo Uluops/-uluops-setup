@@ -67,7 +67,7 @@ async function main(): Promise<void> {
     .addOption(
       new Option(
         "--scope <mode>",
-        'MCP config scope: "global" (the harness\'s user config, e.g. ~/.claude.json) or "local" (the project config, e.g. .mcp.json). A re-run without this flag keeps each harness\'s recorded scope.',
+        'MCP config scope: "global" (the harness\'s user config, e.g. ~/.claude.json) or "local" (the project config, e.g. .mcp.json)',
       ).default("global", "global; a re-run keeps the recorded scope"),
     )
     .option(
@@ -110,12 +110,20 @@ async function main(): Promise<void> {
       "--uninstall",
       "Remove what setup installed — files it recorded, MCP entries, the hook; never other files — for every harness in the manifest, or only --harness's. Keeps ~/.uluops/credentials.json",
     )
-    .option("--dry-run", "Show what would happen", false)
+    .option(
+      "--dry-run",
+      "Show what would happen: no files written, no account created, no npm install",
+      false,
+    )
     .option(
       "--username <name>",
       "Set your UluOps username (your personal org's slug; required to publish) without prompting",
     )
-    .option("-y, --yes", "Skip confirmations", false);
+    .option(
+      "-y, --yes",
+      "Skip every prompt and confirmation (stdin not being a terminal has the same effect)",
+      false,
+    );
 
   program.parse();
   const opts = program.opts<{
