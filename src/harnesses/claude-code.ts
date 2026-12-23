@@ -25,6 +25,7 @@ import {
   mergeUluopsHook,
   removeUluopsHook,
   hasUluopsHook,
+  uluopsHookCommands,
   claudeManagedHookTypes,
   claudeHookMatcherFor,
   CLAUDE_TARGET_HOOK_TYPE,
@@ -129,6 +130,10 @@ class ClaudeCodeHooks implements HookStrategy {
     // SubagentStop only, and reads as needing the upgrade.
     const types = claudeManagedHookTypes(undefined, await installedMetricsVersionBeside(settingsPath));
     return types.every((type) => hasUluopsHook(settings, type));
+  }
+
+  async commands(settingsPath: string): Promise<string[]> {
+    return uluopsHookCommands(await readSettings(settingsPath));
   }
 }
 

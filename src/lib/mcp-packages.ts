@@ -33,11 +33,11 @@ const OPS_MCP_PACKAGE = "@uluops/ops-mcp";
 // The *_VERSION constants are what the bump rule above edits. Only the specs
 // and probe targets are used by the installer itself; the versions stay
 // exported because tests build their expected specs from them.
-export const OPS_MCP_VERSION = "0.37.0";
+export const OPS_MCP_VERSION = "0.38.0";
 export const OPS_MCP_SPEC = `${OPS_MCP_PACKAGE}@${OPS_MCP_VERSION}` as const;
 
 const REGISTRY_MCP_PACKAGE = "@uluops/registry-mcp";
-export const REGISTRY_MCP_VERSION = "0.19.0";
+export const REGISTRY_MCP_VERSION = "0.21.0";
 export const REGISTRY_MCP_SPEC =
   `${REGISTRY_MCP_PACKAGE}@${REGISTRY_MCP_VERSION}` as const;
 

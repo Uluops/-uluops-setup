@@ -29,6 +29,8 @@ import {
   mergeUluopsHook,
   removeUluopsHook,
   hasUluopsHook,
+  uluopsHookCommands,
+  GEMINI_HOOK_TIMEOUT_MS,
 } from "../lib/settings-merger.js";
 import { serialize } from "../lib/write-coordinator.js";
 
@@ -84,6 +86,7 @@ class GeminiHooks implements HookStrategy {
         hookCommand,
         GeminiHooks.HOOK_TYPE,
         GeminiHooks.MATCHER,
+        GEMINI_HOOK_TIMEOUT_MS,
       );
       await writeSettings(settingsPath, merged);
     });
@@ -102,6 +105,10 @@ class GeminiHooks implements HookStrategy {
   async check(settingsPath: string): Promise<boolean> {
     const settings = await readSettings(settingsPath);
     return hasUluopsHook(settings, GeminiHooks.HOOK_TYPE);
+  }
+
+  async commands(settingsPath: string): Promise<string[]> {
+    return uluopsHookCommands(await readSettings(settingsPath));
   }
 }
 

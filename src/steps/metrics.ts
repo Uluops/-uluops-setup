@@ -9,6 +9,7 @@
 import { mkdir, readdir, copyFile, rm, access, readFile } from "node:fs/promises";
 import { isEnoent } from "../lib/file-ops.js";
 import { warn } from "../lib/display.js";
+import { digestOf, pinnedHookCommand } from "../lib/hook-pin.js";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HarnessProfile } from "../harnesses/index.js";
@@ -20,18 +21,14 @@ function getMetricsToolDir(profile: HarnessProfile): string | null {
 
 /**
  * The hook command registered for the harness's hook events (for Claude Code
- * SubagentStop and its companions; the command dispatches on the event).
+ * SubagentStop and its companions; the command dispatches on the event), pinned
+ * to the files in the tool dir as they are now. Call it after copying them.
  * @internal Exported for testing only — not part of the public API.
  */
-export function getHookCommand(profile: HarnessProfile): string {
+export function getHookCommand(profile: HarnessProfile, version: string | null = null): string {
   const toolDir = getMetricsToolDir(profile);
   if (!toolDir) throw new Error("No tool dir for this harness");
-  const nodePath = process.execPath;
-  const hookPath = join(toolDir, "dist", "hook.js");
-  if (nodePath.includes('"') || hookPath.includes('"')) {
-    throw new Error("Hook command paths must not contain double-quote characters");
-  }
-  return `"${nodePath}" "${hookPath}"`;
+  return pinnedHookCommand({ node: process.execPath, toolDir, pin: digestOf(toolDir), version });
 }
 
 export interface MetricsResult {
@@ -218,8 +215,7 @@ export async function installMetrics(
   const source = await findMetricsSource();
   if (!source) {
     // Unresolvable source is a DEGRADED state, not a silent no-op: a prior
-    // install's hook.js may keep hookConfigured true below while the files
-    // go stale. Say so.
+    // install's hook may stay configured below while the files go stale. Say so.
     warn(
       "@uluops/agent-metrics could not be resolved — tool files not refreshed (a previously installed hook, if any, keeps running its old version)",
     );
@@ -252,15 +248,17 @@ export async function installMetrics(
       () => true,
       () => false,
     ));
-  if (hookJsExists && !dryRun) {
-    const hookCommand = getHookCommand(profile);
+  // The pin vouches for the files, so it is written only for files THIS run copied. With no
+  // source to copy from, what is on disk is of unknown origin: leave the entry as it is.
+  if (hookJsExists && !dryRun && toolFilesCopied > 0) {
+    const hookCommand = getHookCommand(profile, source?.version ?? null);
     await profile.hooks.install(settingsPath, hookCommand, false);
     hookConfigured = true;
   } else if ((hookJsExists || hookJsWouldExist) && dryRun) {
     hookConfigured = true;
   } else {
-    // hook.js absent: the SETTINGS entry may still exist (externally
-    // cleared tool dir) — recording false from disk-existence alone would
+    // hook.js absent, or not copied by this run: the SETTINGS entry may still
+    // exist (externally cleared tool dir, unresolvable package) — recording false from disk-existence alone would
     // falsify a live hook. Ask the settings file, which is the authority
     // verify already consults.
     try {

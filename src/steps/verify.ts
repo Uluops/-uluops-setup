@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { loadManifest, type HarnessManifest } from "../lib/manifest.js";
 import { getHealthTimeout } from "../lib/health.js";
 import { getProfile } from "../harnesses/index.js";
+import { hookPinState } from "../lib/hook-pin.js";
 import { bundledMetricsVersion, readInstalledMetricsVersion } from "./metrics.js";
 import { extractEmail } from "../lib/json-guards.js";
 import {
@@ -278,6 +279,10 @@ async function checkCommands(
  * No-op (returns true) when the manifest says hooks weren't installed or the
  * profile doesn't expose a hook strategy.
  *
+ * The hook's entry is pinned to the files on disk (`lib/hook-pin.ts`). A pin that no
+ * longer matches, or a node binary that is gone, means the hook does not run: the row
+ * fails. An entry from before 0.24.0 has no pin and still runs: the row passes and says so.
+ *
  * Two version conditions, reported differently:
  * - OUT OF SYNC: the manifest's recorded version differs from the copy on
  *   disk. Both are written by the same install, so this means the files were
@@ -303,8 +308,10 @@ export async function checkHooks(
   // A malformed settings file must read as a failed check with the parse
   // error as detail, not crash the whole verify run.
   let hookPresent: boolean;
+  let pin: ReturnType<typeof hookPinState>;
   try {
     hookPresent = await profile.hooks.check(profile.paths.settingsPath);
+    pin = hookPinState(await profile.hooks.commands(profile.paths.settingsPath));
   } catch (err) {
     checks.push({
       label: `[${profile.displayName}] Agent metrics hook`,
@@ -341,6 +348,18 @@ export async function checkHooks(
     : null;
   const recordedVersion = hm.hooksInstalledVersion ?? null;
   const label = `[${profile.displayName}] Agent metrics hook configured`;
+  // Before the version rows: a deleted package.json reads as "version unknown" and also breaks the pin.
+  if (pin.state === "refused" || pin.state === "no-node") {
+    checks.push({
+      label,
+      passed: false,
+      detail:
+        pin.state === "refused"
+          ? `the hook refuses to run: files in ${pin.detail} changed since setup pinned them; re-run setup`
+          : `the hook cannot run: ${pin.detail} is gone; re-run setup with the node you use now`,
+    });
+    return false;
+  }
   if (!installedVersion) {
     checks.push({ label, passed: true, detail: "version unknown" });
     return true;
@@ -354,13 +373,16 @@ export async function checkHooks(
     return false;
   }
   const bundled = await bundledMetricsVersion();
+  const updatable = bundled && bundled !== installedVersion;
   checks.push({
     label,
     passed: true,
     detail:
-      bundled && bundled !== installedVersion
+      updatable
         ? `v${installedVersion} — this setup bundles v${bundled}; re-run setup to update`
-        : `v${installedVersion}`,
+        : pin.state === "unpinned"
+          ? `v${installedVersion} — not pinned (installed before setup 0.24.0); re-run setup to pin it`
+          : `v${installedVersion}`,
   });
   return true;
 }

@@ -116,6 +116,8 @@ export interface HookStrategy {
   remove(settingsPath: string, dryRun: boolean): Promise<void>;
   /** Check if hook is currently installed. */
   check(settingsPath: string): Promise<boolean>;
+  /** The installed hook's commands as registered, one per event. Empty when none. */
+  commands(settingsPath: string): Promise<string[]>;
 }
 
 /** MCP server names installed by UluOps setup. Shared across all harnesses. */

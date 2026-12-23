@@ -4,6 +4,34 @@ All notable changes to `@uluops/setup` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-23
+
+**Re-run setup to get the pinned hook; an installed hook keeps its old entry until then.**
+
+### Changed
+
+- **The metrics hook is pinned to the files setup copied** (`src/lib/hook-pin.ts`; Claude Code and Gemini CLI). The registered command was `"<node>" "<tool dir>/dist/hook.js"`: it ran whatever was in the tool dir on every subagent spawn and stop, with the harness's whole environment. It now hashes every file in the tool dir first and runs the hook only on a match.
+  - **On a mismatch** none of the hook's code runs. It prints `agent-metrics hook not run: pin mismatch; run uluops-setup` to stderr and exits 1, which blocks nothing in either harness. No metrics are recorded until setup is re-run. If you patch files in `tools/agent-metrics/` by hand, that patch now stops the hook.
+  - **Environment:** `env -i` with `HOME`, `TMPDIR`, `PATH` (the hook runs `git` by name) and `CODEX_HOME` when set. `NODE_OPTIONS`, `NODE_PATH` and everything else are dropped.
+  - **Upgrade:** a re-run replaces the old entry on each event and leaves other hooks alone. `--uninstall` removes both kinds.
+  - Finder's `.DS_Store` is ignored, so opening the folder does not stop the hook.
+  - Setup pins only files the same run copied. If it cannot find its bundled agent-metrics, it leaves the existing entry as it is and warns.
+  - Not covered: the node binary, `git`, and the settings file.
+- **`--verify`'s metrics hook row now fails when the hook would not run**: a pin that no longer matches, or a node binary that is gone. A missing `package.json` in the tool dir used to pass as `version unknown`. An entry from before 0.24.0 passes with `not pinned … re-run setup to pin it`.
+- **An install path containing `$`, a backtick, a backslash or a newline is refused** for the metrics hook, as a double quote already was: the shell would expand it inside the command.
+- **Pins moved to the current published servers** (bump rule, `src/lib/mcp-packages.ts`):
+
+  | Pin | 0.23.0 | 0.24.0 | What a re-run picks up |
+  |---|---|---|---|
+  | `@uluops/ops-mcp` (tracker MCP) | 0.37.0 | **0.38.0** | Requests refused before sending say so (`applied: false`) and name the field; an id of `.` or `..` is refused; delegated tokens are redacted from tool errors; ops-sdk 8.0.0 |
+  | `@uluops/registry-mcp` | 0.19.0 | **0.21.0** | **`search_definitions` returns compact rows by default**: pass `format: "full"` for `id`, counts or timestamps. The same refusal reporting as above; registry-sdk 0.66.0 |
+
+  The Codex read-tool seeds were re-checked against the new pins and are unchanged: `TRACKER_READ_TOOLS` (33) and `REGISTRY_READ_TOOLS` (32) equal the `sideEffects: 'read'` set in each server's published `dist/config/tool-registry.js` (55 and 44 tools).
+
+### Fixed
+
+- **Gemini CLI's metrics hook had a 30 ms timeout.** Setup wrote `timeout: 30` for both harnesses. Claude Code reads seconds; Gemini CLI reads milliseconds, less than node takes to start, so the hook could be killed before it recorded anything. It is now `30000`. Re-run setup to correct an existing entry.
+
 ## [0.23.0] - 2026-12-01
 
 ### Added

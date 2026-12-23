@@ -38,8 +38,9 @@ export interface HarnessSettings {
  * signature must remain stable so existing user settings.json entries
  * keep being recognized as UluOps-managed.
  *
- * The current value `agent-metrics/dist/hook.js` is the suffix of every
- * hook command we emit — discriminating enough to avoid colliding with
+ * The current value `agent-metrics/dist/hook.js` ends every hook command we
+ * emit: the path itself before 0.24.0, a trailing comment since (`hook-pin.ts`),
+ * so entries of both kinds are recognized and replaced. It is discriminating enough to avoid colliding with
  * user-named tools while surviving moves of the parent directory.
  */
 const HOOK_OWNERSHIP_SIGNATURE = "agent-metrics/dist/hook.js";
@@ -122,6 +123,10 @@ export function claudeManagedHookTypes(
     ? [primary, CLAUDE_SPAWN_HOOK_TYPE, CLAUDE_TARGET_HOOK_TYPE]
     : [primary, CLAUDE_SPAWN_HOOK_TYPE];
 }
+
+/** Claude Code reads a hook's `timeout` in seconds. Gemini CLI reads it in milliseconds. */
+export const CLAUDE_HOOK_TIMEOUT_SECONDS = 30;
+export const GEMINI_HOOK_TIMEOUT_MS = 30_000;
 
 /** Configurable hook type via env var. Falls back to SubagentStop. */
 function getDefaultHookEventType(): string {
@@ -245,6 +250,7 @@ export function mergeUluopsHook(
   hookCommand: string,
   hookTypeOverride?: string,
   matcher?: string,
+  timeout: number = CLAUDE_HOOK_TIMEOUT_SECONDS,
 ): HarnessSettings {
   const hookType = hookTypeOverride ?? getDefaultHookEventType();
   const hooks = settings.hooks ?? {};
@@ -257,7 +263,7 @@ export function mergeUluopsHook(
       {
         type: "command",
         command: hookCommand,
-        timeout: 30,
+        timeout,
       },
     ],
   };
@@ -320,4 +326,13 @@ export function hasUluopsHook(
   const hookEntries = settings.hooks?.[hookType];
   if (!Array.isArray(hookEntries)) return false;
   return hookEntries.some(isUluopsMatcher);
+}
+
+/** Every UluOps hook command in settings, on any event. */
+export function uluopsHookCommands(settings: HarnessSettings): string[] {
+  return Object.values(settings.hooks ?? {})
+    .flat()
+    .filter(isUluopsMatcher)
+    .flatMap((m) => m.hooks.map((h) => h?.command))
+    .filter((c): c is string => typeof c === "string" && c.includes(HOOK_OWNERSHIP_SIGNATURE));
 }

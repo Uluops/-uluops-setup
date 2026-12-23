@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { writeFile, readFile, mkdtemp } from "node:fs/promises";
+import { writeFile, readFile, mkdir, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -16,22 +16,19 @@ beforeEach(async () => {
   settingsPath = join(tmpDir, "settings.json");
 });
 
-describe("getHookCommand quoting", () => {
-  it("quotes both the node path and the hook.js path", () => {
-    const profile = {
-      paths: { toolsDir: "/path with spaces/tools/agent-metrics" },
-    } as unknown as HarnessProfile;
-    const cmd = getHookCommand(profile);
-    // Both paths must be quoted to handle spaces
-    expect(cmd).toMatch(/^"[^"]+"\s+"[^"]+"$/);
-    expect(cmd).toContain("dist/hook.js");
-  });
+describe("getHookCommand", () => {
+  const profileAt = (toolsDir: string | null) => ({ paths: { toolsDir } }) as unknown as HarnessProfile;
 
   it("throws if toolsDir is null", () => {
-    const profile = {
-      paths: { toolsDir: null },
-    } as unknown as HarnessProfile;
-    expect(() => getHookCommand(profile)).toThrow("No tool dir");
+    expect(() => getHookCommand(profileAt(null))).toThrow("No tool dir");
+  });
+
+  it("refuses a path the shell would expand or that would end the quotes", async () => {
+    for (const bad of ['a"b', "a$b", "a`b", "a\\b"]) {
+      const dir = join(tmpDir, bad);
+      await mkdir(dir);
+      expect(() => getHookCommand(profileAt(dir)), bad).toThrow("must not contain");
+    }
   });
 });
 

@@ -20,7 +20,7 @@ npx @uluops/setup
 
 ## Supported harnesses
 
-**To upgrade, re-run `npx @uluops/setup`, then restart the affected harness** (or its MCP connections): a re-run refreshes the MCP entries and the hook files. Setup 0.23.0 bundles agent-metrics **0.14.0** and pins tracker MCP **0.37.0** and registry MCP **0.19.0** in the configs it writes; what changed inside each server is in its own CHANGELOG.
+**To upgrade, re-run `npx @uluops/setup`, then restart the affected harness** (or its MCP connections): a re-run refreshes the MCP entries and the hook files. Setup 0.24.0 bundles agent-metrics **0.14.0** and pins tracker MCP **0.38.0** and registry MCP **0.21.0** in the configs it writes; what changed inside each server is in its own CHANGELOG.
 
 Optional global CLI installs resolve npm's current release when the CLI is absent. Setup preserves an existing global CLI rather than upgrading it; update existing `@uluops/cli` or `@uluops/agent-metrics` global installs with npm.
 
@@ -108,6 +108,8 @@ The installer runs these steps in sequence:
 ### The metrics hook
 
 On Claude Code, setup registers the same command on `SubagentStart` and `SubagentStop` and, with agent-metrics 0.14.0 or later, on `PreToolUse` for the Agent tool (matcher `Agent|Task`). The start event records which agent definition each subagent was spawned with, so saved runs carry each agent's own `definition_version`. The `PreToolUse` event hashes the files an agent's prompt names with `[target:<kind>:<path>]` before the agent starts, so a saved run records what each agent reviewed (agent-metrics README, "Artifact capture"). It is never registered for an older agent-metrics, which would approve every Agent call on that event. A setup from before 0.14.0, or one missing the `PreToolUse` entry, is detected and upgraded on re-run. Gemini CLI gets one `AfterTool` hook. What the hook captures: [Data & privacy](#data--privacy).
+
+**The hook is pinned to the files setup copied** (0.24.0). The command in your settings holds a SHA-256 of `tools/agent-metrics/` and checks it each time, before running any of the hook's code. If a file there was edited, added or removed, the hook does not run: it prints `agent-metrics hook not run: pin mismatch; run uluops-setup` and exits 1, which blocks nothing. Re-run `npx @uluops/setup` to restore the files and the pin. The command also starts node with only `HOME`, `TMPDIR`, `PATH` and `CODEX_HOME` (when set), so variables such as `NODE_OPTIONS` do not reach it. The pin does not cover the `node` binary, `git` (which the hook runs from your `PATH`) or the settings file itself. If you remove or move the node version you ran setup with, re-run setup.
 
 ## Usage
 
@@ -201,7 +203,7 @@ npx @uluops/setup [options]
 Displays all agents and workflows included in the current version of the setup tool.
 
 ```text
-  ⟨u⟩ ulu·ops v0.23.0 — available agents and workflows
+  ⟨u⟩ ulu·ops v0.24.0 — available agents and workflows
 
   WORKFLOWS
     /workflows:post-implementation    Iterative validation workflow. Run af...
@@ -242,9 +244,9 @@ Displays all agents and workflows included in the current version of the setup t
 Validates your current installation against the local manifest and checks your API key. Rows marked `·` are measurements, not verdicts; `⚠` rows could not be checked.
 
 ```text
-  ⟨u⟩ ulu·ops Installation Check v0.23.0
+  ⟨u⟩ ulu·ops Installation Check v0.24.0
 
-  ✓ Manifest found (v0.23.0, installed 2026-12-01)
+  ✓ Manifest found (v0.24.0, installed 2026-12-23)
   · [Claude Code] Config since install — config file not modified after install — restart the harness to load it
   ✓ [Claude Code] MCP config present in /home/you/.claude.json (2 servers)
   ✓ [Claude Code] 23/23 agents in /home/you/.claude/agents
@@ -262,7 +264,7 @@ Validates your current installation against the local manifest and checks your A
 >
 > The `Config since install` row compares the harness config file's modification time with the install time. A config changed since install may mean the harness has started and rewritten it — or that something else touched it; an unchanged one says only that the file is as setup left it (a project-local `.mcp.json` is never rewritten). It never fails the run; restart the harness if you haven't since installing.
 >
-> The metrics hook row fails when the installed hook files no longer match what setup recorded (they were changed outside setup), and passes with a note such as `vX — this setup bundles vY; re-run setup to update` when a newer hook is available. The npm row fails if npm answers 404 for a pinned MCP version; if npm cannot be reached it shows `⚠ … check skipped` instead. The `Manifest found` row shows the first-install and last-run dates (`installed <date>` when they are the same day; a manifest written by an older setup shows only `last run <date>`). When any check fails, `--verify` ends with the command that repairs each harness where it is installed, for example `npx @uluops/setup --harness claude-code --scope local --local-defs`.
+> The metrics hook row fails when the hook would refuse to run or cannot run: its files no longer match their pin or what setup recorded (they were changed outside setup), or the node it was installed with is gone. It passes with `not pinned` for a hook installed before 0.24.0 until you re-run setup, and with a note such as `vX — this setup bundles vY; re-run setup to update` when a newer hook is available. The npm row fails if npm answers 404 for a pinned MCP version; if npm cannot be reached it shows `⚠ … check skipped` instead. The `Manifest found` row shows the first-install and last-run dates (`installed <date>` when they are the same day; a manifest written by an older setup shows only `last run <date>`). When any check fails, `--verify` ends with the command that repairs each harness where it is installed, for example `npx @uluops/setup --harness claude-code --scope local --local-defs`.
 
 ### Examples
 

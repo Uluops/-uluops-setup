@@ -1,6 +1,6 @@
 {
   "name": "@uluops/setup",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "description": "Configure UluOps in your agent harnesses: Claude Code, Codex, Gemini CLI, OpenCode",
   "license": "MIT",
   "repository": {
