@@ -4,6 +4,20 @@ All notable changes to `@uluops/setup` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-26
+
+**Re-run setup to get the hook fix; an installed hook keeps running its old agent-metrics until then.**
+
+### Changed
+
+- **Bundled agent-metrics 0.14.0 -> 0.15.0** (the hook setup copies and pins). Its CHANGELOG has the full list. What reaches you through the hook:
+  - **`[agent:]`, `[run:]` and `[target:]` count only on the first non-blank line of an agent's prompt.** A tag on a later line is ignored without an error, so move any you write by hand. The commands setup installs already begin the prompt with their tags.
+  - A global `agent-metrics` CLI is not upgraded by setup. Run `npm install -g @uluops/agent-metrics@0.15.0`; it changes some exit codes and output labels.
+
+### Fixed
+
+- **The metrics hook could approve an Agent call without your permission prompt** (agent-metrics 0.14.0). It printed an approve decision when the call's prompt was over 1 MiB or reached the hook late. 0.15.0 prints a decision only for a subagent stop.
+
 ## [0.24.0] - 2026-12-23
 
 **Re-run setup to get the pinned hook; an installed hook keeps its old entry until then.**

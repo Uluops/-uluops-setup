@@ -20,7 +20,7 @@ npx @uluops/setup
 
 ## Supported harnesses
 
-**To upgrade, re-run `npx @uluops/setup`, then restart the affected harness** (or its MCP connections): a re-run refreshes the MCP entries and the hook files. Setup 0.24.0 bundles agent-metrics **0.14.0** and pins tracker MCP **0.38.0** and registry MCP **0.21.0** in the configs it writes; what changed inside each server is in its own CHANGELOG.
+**To upgrade, re-run `npx @uluops/setup`, then restart the affected harness** (or its MCP connections): a re-run refreshes the MCP entries and the hook files. Setup 0.25.0 bundles agent-metrics **0.15.0** and pins tracker MCP **0.38.0** and registry MCP **0.21.0** in the configs it writes; what changed inside each server is in its own CHANGELOG.
 
 Optional global CLI installs resolve npm's current release when the CLI is absent. Setup preserves an existing global CLI rather than upgrading it; update existing `@uluops/cli` or `@uluops/agent-metrics` global installs with npm.
 
@@ -108,6 +108,8 @@ The installer runs these steps in sequence:
 ### The metrics hook
 
 On Claude Code, setup registers the same command on `SubagentStart` and `SubagentStop` and, with agent-metrics 0.14.0 or later, on `PreToolUse` for the Agent tool (matcher `Agent|Task`). The start event records which agent definition each subagent was spawned with, so saved runs carry each agent's own `definition_version`. The `PreToolUse` event hashes the files an agent's prompt names with `[target:<kind>:<path>]` before the agent starts, so a saved run records what each agent reviewed (agent-metrics README, "Artifact capture"). It is never registered for an older agent-metrics, which would approve every Agent call on that event. A setup from before 0.14.0, or one missing the `PreToolUse` entry, is detected and upgraded on re-run. Gemini CLI gets one `AfterTool` hook. What the hook captures: [Data & privacy](#data--privacy).
+
+Tags in an agent's prompt (`[agent:]`, `[run:]`, `[target:]`) count only on its first non-blank line (agent-metrics 0.15.0). The commands setup installs put them there.
 
 **The hook is pinned to the files setup copied** (0.24.0). The command in your settings holds a SHA-256 of `tools/agent-metrics/` and checks it each time, before running any of the hook's code. If a file there was edited, added or removed, the hook does not run: it prints `agent-metrics hook not run: pin mismatch; run uluops-setup` and exits 1, which blocks nothing. Re-run `npx @uluops/setup` to restore the files and the pin. The command also starts node with only `HOME`, `TMPDIR`, `PATH` and `CODEX_HOME` (when set), so variables such as `NODE_OPTIONS` do not reach it. The pin does not cover the `node` binary, `git` (which the hook runs from your `PATH`) or the settings file itself. If you remove or move the node version you ran setup with, re-run setup.
 
@@ -203,7 +205,7 @@ npx @uluops/setup [options]
 Displays all agents and workflows included in the current version of the setup tool.
 
 ```text
-  ⟨u⟩ ulu·ops v0.24.0 — available agents and workflows
+  ⟨u⟩ ulu·ops v0.25.0 — available agents and workflows
 
   WORKFLOWS
     /workflows:post-implementation    Iterative validation workflow. Run af...
@@ -244,14 +246,14 @@ Displays all agents and workflows included in the current version of the setup t
 Validates your current installation against the local manifest and checks your API key. Rows marked `·` are measurements, not verdicts; `⚠` rows could not be checked.
 
 ```text
-  ⟨u⟩ ulu·ops Installation Check v0.24.0
+  ⟨u⟩ ulu·ops Installation Check v0.25.0
 
-  ✓ Manifest found (v0.24.0, installed 2026-12-23)
+  ✓ Manifest found (v0.25.0, installed 2026-12-26)
   · [Claude Code] Config since install — config file not modified after install — restart the harness to load it
   ✓ [Claude Code] MCP config present in /home/you/.claude.json (2 servers)
   ✓ [Claude Code] 23/23 agents in /home/you/.claude/agents
   ✓ [Claude Code] 28/28 commands
-  ✓ [Claude Code] Agent metrics hook configured — v0.14.0
+  ✓ [Claude Code] Agent metrics hook configured — v0.15.0
   ✓ API key valid (user: you@example.com) — key from ~/.uluops/credentials.json
   ✓ MCP packages resolvable on npm
 
