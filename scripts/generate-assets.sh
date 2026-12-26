@@ -67,6 +67,7 @@ AGENTS=(
   prompt-engineer
   prompt-pattern-analyzer
   prompt-quality-validator
+  prompt-security-analyst
   public-interface-validator
   release-readiness
   security-analyst
@@ -93,6 +94,7 @@ AGENT_COMMANDS=(
   optimize
   pattern-analyzer
   prompt-quality
+  prompt-security
   prompt-validate
   public-interface
   release
@@ -106,7 +108,7 @@ AGENT_COMMANDS=(
 WORKFLOWS=(post-implementation pre-implementation prompt-audit)
 
 # --- Starter pack: pipelines (PDL) ---
-PIPELINES=(aristotle-pipeline ship)
+PIPELINES=(aristotle-pipeline prompt-audit ship)
 
 # --- Harness configurations ---
 # Format: harness:model:agent_ext:has_commands
