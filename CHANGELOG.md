@@ -2,7 +2,9 @@
 
 All notable changes to `@uluops/setup` will be documented in this file.
 
-## [Unreleased]
+## [0.26.0] - 2026-12-26
+
+**Re-run setup to get the hook fixes; an installed hook keeps running its old agent-metrics until then.**
 
 ### Added
 
@@ -16,6 +18,15 @@ All notable changes to `@uluops/setup` will be documented in this file.
   - A file without that last line, and Codex skill files, are replaced whenever they differ, as before.
   - A kept file that setup never installed is not added to the manifest, so `--uninstall` leaves it alone.
 - **The bundled agents and commands are current again:** rendered from uluops-agent-workflows `1814846f` with udl 0.65.0. They dated from 2026-10-30 (`41658a03`).
+  - The three `/workflows:` commands are now labelled LEGACY and name a `/pipelines:` command as the current version. **Setup does not install those pipelines yet**; the workflows still install and are frozen.
+- **Bundled agent-metrics 0.15.0 -> 0.15.1** (the hook setup copies and pins). Its CHANGELOG has the full list. A global `agent-metrics` CLI is not upgraded by setup: run `npm install -g @uluops/agent-metrics@0.15.1`.
+
+### Fixed
+
+Both in the bundled agent-metrics:
+
+- **Some agents were recorded with a start time hours too early**, so `duration_ms` was far too long and `prompt_id` was empty. Runs already recorded are not corrected.
+- **Under Claude Code Remote Control, the hash of every `[target:]` file was lost.**
 
 ## [0.25.0] - 2026-12-26
 

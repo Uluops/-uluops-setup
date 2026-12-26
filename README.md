@@ -20,7 +20,7 @@ npx @uluops/setup
 
 ## Supported harnesses
 
-**To upgrade, re-run `npx @uluops/setup`, then restart the affected harness** (or its MCP connections): a re-run refreshes the MCP entries and the hook files. Setup 0.25.0 bundles agent-metrics **0.15.0** and pins tracker MCP **0.38.0** and registry MCP **0.21.0** in the configs it writes; what changed inside each server is in its own CHANGELOG.
+**To upgrade, re-run `npx @uluops/setup`, then restart the affected harness** (or its MCP connections): a re-run refreshes the MCP entries and the hook files. Setup 0.26.0 bundles agent-metrics **0.15.1** and pins tracker MCP **0.38.0** and registry MCP **0.21.0** in the configs it writes; what changed inside each server is in its own CHANGELOG.
 
 Optional global CLI installs resolve npm's current release when the CLI is absent. Setup preserves an existing global CLI rather than upgrading it; update existing `@uluops/cli` or `@uluops/agent-metrics` global installs with npm.
 
@@ -207,12 +207,12 @@ npx @uluops/setup [options]
 Displays all agents and workflows included in the current version of the setup tool.
 
 ```text
-  ⟨u⟩ ulu·ops v0.25.0 — available agents and workflows
+  ⟨u⟩ ulu·ops v0.26.0 — available agents and workflows
 
   WORKFLOWS
-    /workflows:post-implementation    Iterative validation workflow. Run af...
-    /workflows:pre-implementation     Validates proposed design and archite...
-    /workflows:prompt-audit           Comprehensive prompt audit with ecosy...
+    /workflows:post-implementation    LEGACY, frozen (canonical pipeline is...
+    /workflows:pre-implementation     LEGACY, frozen (canonical pipeline is...
+    /workflows:prompt-audit           LEGACY, frozen (canonical pipeline is...
 
   AGENTS (run individually)                              MODEL
     /agents:anxiety-reader            Reads from the pos... sonnet
@@ -248,14 +248,14 @@ Displays all agents and workflows included in the current version of the setup t
 Validates your current installation against the local manifest and checks your API key. Rows marked `·` are measurements, not verdicts; `⚠` rows could not be checked.
 
 ```text
-  ⟨u⟩ ulu·ops Installation Check v0.25.0
+  ⟨u⟩ ulu·ops Installation Check v0.26.0
 
-  ✓ Manifest found (v0.25.0, installed 2026-12-26)
+  ✓ Manifest found (v0.26.0, installed 2026-12-26)
   · [Claude Code] Config since install — config file not modified after install — restart the harness to load it
   ✓ [Claude Code] MCP config present in /home/you/.claude.json (2 servers)
   ✓ [Claude Code] 23/23 agents in /home/you/.claude/agents
   ✓ [Claude Code] 28/28 commands
-  ✓ [Claude Code] Agent metrics hook configured — v0.15.0
+  ✓ [Claude Code] Agent metrics hook configured — v0.15.1
   ✓ API key valid (user: you@example.com) — key from ~/.uluops/credentials.json
   ✓ MCP packages resolvable on npm
 
