@@ -10,6 +10,7 @@ import {
   type LockHandle,
 } from "../lib/install-lock.js";
 import { hasCredentialsFile } from "../steps/auth.js";
+import { splitOwned } from "../lib/ownership.js";
 import { uninstallMcp } from "../steps/mcp.js";
 import { uninstallAgents } from "../steps/agents.js";
 import { uninstallCommands } from "../steps/commands.js";
@@ -145,29 +146,37 @@ export async function runUninstall(opts: RunUninstallOpts): Promise<void> {
 
       info(chalk.bold(profile.displayName));
 
+      // A file changed since setup wrote it (edited, or replaced by a newer one) is the user's.
+      const { owned, changed } = await splitOwned(harnessName, hm);
+
       if (!opts.dryRun) {
-        const agentCount = await uninstallAgents(hm.agents, hm.defsPath);
+        const agentCount = await uninstallAgents(owned.agents, hm.defsPath);
         ok(`Removed ${agentCount} agent(s)`);
       } else {
-        ok(`Would remove ${hm.agents.length} agent(s)`);
+        ok(`Would remove ${owned.agents.length} agent(s)`);
       }
 
       if (hm.commands.length > 0) {
         if (!opts.dryRun) {
-          const cmdCount = await uninstallCommands(hm.commands, hm.defsPath);
+          const cmdCount = await uninstallCommands(owned.commands, hm.defsPath);
           ok(`Removed ${cmdCount} command(s)`);
         } else {
-          ok(`Would remove ${hm.commands.length} command(s)`);
+          ok(`Would remove ${owned.commands.length} command(s)`);
         }
       }
 
       if ((hm.skills?.length ?? 0) > 0) {
         if (!opts.dryRun) {
-          const skillCount = await uninstallSkills(hm.skills ?? [], hm.defsPath);
+          const skillCount = await uninstallSkills(owned.skills, hm.defsPath);
           ok(`Removed ${skillCount} skill file(s)`);
         } else {
-          ok(`Would remove ${hm.skills?.length ?? 0} skill file(s)`);
+          ok(`Would remove ${owned.skills.length} skill file(s)`);
         }
+      }
+
+      if (changed.length > 0) {
+        warn(`${opts.dryRun ? "Would leave" : "Left"} ${changed.length} file(s) changed since setup installed them, in ${hm.defsPath}:`);
+        for (const file of changed) info(`    ${file}`);
       }
 
       if (!opts.dryRun) {

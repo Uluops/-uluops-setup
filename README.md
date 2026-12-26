@@ -33,9 +33,9 @@ Optional global CLI installs resolve npm's current release when the CLI is absen
 
 All four are stable targets; they differ in what each harness can load. How to pick which ones: [Choosing harnesses](#choosing-harnesses).
 
-> **⚠️ Gemini CLI: setup turns off its confirmation prompt for every UluOps tool.** It writes `trust: true` on both UluOps server entries in `~/.gemini/settings.json`, so Gemini CLI runs every tool on those servers without asking — write-side tools included. That covers the tracker's 12 destructive tools (`delete_run`, `soft_delete_project`, `merge_issues`, …), which stay enabled unless `ULUOPS_ALLOW_DESTRUCTIVE=false` is set in the tracker server's `env` (setup does not set it). To be asked before tool calls, remove `"trust": true` from either entry; a re-run of setup writes it back.
+> **⚠️ Gemini CLI: setup turns off its confirmation prompt for every UluOps tool.** It writes `trust: true` on both UluOps server entries in `~/.gemini/settings.json`, so Gemini CLI runs every tool on those servers without asking — write-side tools included. That covers the tracker's 12 destructive tools (`delete_run`, `soft_delete_project`, `merge_issues`, …), which stay enabled unless `ULUOPS_ALLOW_DESTRUCTIVE=false` is set in the tracker server's `env` (setup does not set it). To be asked before tool calls, set `"trust": false` on either entry; a re-run keeps it (a removed `trust` is written back).
 
-> **Codex is the opposite:** the TOML writer seeds `approval_mode = "approve"` only for the read-side MCP tools exported by `@uluops/ops-mcp` and `@uluops/registry-mcp`, so interactive sessions don't prompt on every `list_*`/`get_*`/`query_*` call. Write-side tools (`save_run`, `bulk_update_status`, `publish_definition`, etc.) are intentionally NOT pre-approved — Codex still asks before any state-changing operation. A re-install over a hand-tuned config (any `[mcp_servers.<server>.tools.*]` block present) keeps those tool blocks and skips the seed step; the server's main and `env` tables are rewritten.
+> **Codex is the opposite:** the TOML writer seeds `approval_mode = "approve"` only for the read-side MCP tools exported by `@uluops/ops-mcp` and `@uluops/registry-mcp`, so interactive sessions don't prompt on every `list_*`/`get_*`/`query_*` call. Write-side tools (`save_run`, `bulk_update_status`, `publish_definition`, etc.) are intentionally NOT pre-approved — Codex still asks before any state-changing operation. A re-install over a hand-tuned config (any `[mcp_servers.<server>.tools.*]` block present) keeps those tool blocks and skips the seed step; in the server's main and `env` tables it updates the command, the pinned version and the API key and keeps the rest.
 
 ## Choosing harnesses
 
@@ -69,9 +69,9 @@ Once-per-run steps (API key, signup, CLI install) run a single time across the b
 ```text
   Setup complete: 3 installed of 3 harnesses
 
-  ✓ [Claude Code] installed (23 agents · 28 commands · metrics)
-  ✓ [OpenCode] installed (23 agents)
-  ✓ [Gemini CLI] installed (23 agents · 28 commands · metrics)
+  ✓ [Claude Code] installed (24 agents · 30 commands · metrics)
+  ✓ [OpenCode] installed (24 agents)
+  ✓ [Gemini CLI] installed (24 agents · 30 commands · metrics)
 
   Restart each of Claude Code, OpenCode, Gemini CLI to load agents.
 ```
@@ -85,15 +85,15 @@ Once-per-run steps (API key, signup, CLI install) run a single time across the b
 | Artifact | Count | Destination (Claude Code) |
 |----------|-------|---------------------------|
 | MCP servers | 2 | `~/.claude.json` |
-| Agent definitions | 23 | `~/.claude/agents/` |
-| Agent commands | 23 | `~/.claude/commands/agents/` |
+| Agent definitions | 24 | `~/.claude/agents/` |
+| Agent commands | 24 | `~/.claude/commands/agents/` |
 | Workflow commands | 3 | `~/.claude/commands/workflows/` |
-| Pipeline commands | 2 | `~/.claude/commands/pipelines/` |
+| Pipeline commands | 3 | `~/.claude/commands/pipelines/` |
 | Agent metrics hook | 1 | `~/.claude/tools/agent-metrics/` |
 
 > Paths shown are for Claude Code (default). Gemini CLI installs agents as `.md` and commands as `.toml` to `~/.gemini/`. OpenCode installs agents to `~/.config/opencode/agents/`. Codex installs agents as `.toml` to `~/.codex/agents/` and ships a single `uluops-operator` skill under `~/.codex/skills/` instead of slash commands. Agent definitions and commands are rendered for each harness from a single source when the package is built, and copied as-is at install time.
 
-The three workflow commands are labelled LEGACY: they still work and are frozen, and each names a `/pipelines:` command as its current version. **Setup does not install those three pipelines**; the two it installs are `/pipelines:ship` and `/pipelines:aristotle`.
+The three workflow commands are labelled LEGACY: they still work and are frozen, and each names a `/pipelines:` command as its current version. Setup installs `/pipelines:prompt-audit`; **it does not install the other two yet** (`post-implementation`, `pre-implementation`). It also installs `/pipelines:ship` and `/pipelines:aristotle`.
 
 The installer runs these steps in sequence:
 
@@ -219,6 +219,7 @@ Displays all workflows, pipelines and agents included in the current version of 
 
   PIPELINES
     /pipelines:aristotle              Sequential four-phase Aristotelian analysis.
+    /pipelines:prompt-audit           Comprehensive prompt audit with ecosystem context.
     /pipelines:ship                   Final ship gate.
 
   AGENTS (run individually)                              MODEL
@@ -237,6 +238,7 @@ Displays all workflows, pipelines and agents included in the current version of 
     /agents:optimize                  Run Optimizer agen... sonnet
     /agents:pattern-analyzer          Analyzes ecosystem... sonnet
     /agents:prompt-quality            Validates prompts ... sonnet
+    /agents:prompt-security           Run adversarial se... sonnet
     /agents:prompt-validate           Validates AI agent... sonnet
     /agents:public-interface          Validates public-f... sonnet
     /agents:release                   Final release gate... sonnet
@@ -260,8 +262,8 @@ Validates your current installation against the local manifest and checks your A
   ✓ Manifest found (v0.26.0, installed 2026-12-26)
   · [Claude Code] Config since install — config file not modified after install — restart the harness to load it
   ✓ [Claude Code] MCP config present in /home/you/.claude.json (2 servers)
-  ✓ [Claude Code] 23/23 agents in /home/you/.claude/agents
-  ✓ [Claude Code] 28/28 commands
+  ✓ [Claude Code] 24/24 agents in /home/you/.claude/agents
+  ✓ [Claude Code] 30/30 commands
   ✓ [Claude Code] Agent metrics hook configured — v0.15.1
   ✓ API key valid (user: you@example.com) — key from ~/.uluops/credentials.json
   ✓ MCP packages resolvable on npm
@@ -320,12 +322,12 @@ npx @uluops/setup --with-cli --with-agent-metrics-cli
 Re-running `npx @uluops/setup` is designed to be safe to repeat:
 
 - **A re-run without `--scope` / `--local-defs` / `--no-local-defs` keeps each harness where it was installed** (the scope the manifest recorded for it); a harness not yet in the manifest gets the defaults (global). An explicit `--scope` moves the MCP config — setup then warns that the entries in the old file were left in place.
-- The two UluOps MCP server entries are rewritten whole: a setting you added to one, such as `ULUOPS_ALLOW_DESTRUCTIVE=false` in its `env`, is lost and must be added again
+- In the two UluOps MCP server entries, setup updates the command, the pinned version and the API key. Settings you added, such as `ULUOPS_ALLOW_DESTRUCTIVE=false` in `env`, are kept
 - Unchanged files are skipped (content hash comparison)
 - Files older than the bundled version are updated
 - **An installed agent or command newer than the bundled one is kept and named**; `--replace-newer` overwrites it. Setup bundles a snapshot of the definitions, so yours can be ahead. The version compared is the one in the `*Generated from … | Agent: name v1.2.3*` line at the end of the file (not `version:` at the top), then the definition language version on the same line
 - **An edit you make to an installed definition is not kept.** A file with the bundled version but different content is replaced and named in the output, without a backup. Raising the version in the `*Generated from …*` line protects an edit only until setup bundles that version or a later one. To keep a changed command, save it under a filename setup does not ship; for an agent, change its `name:` too. A file without that line, and Codex skill files, are replaced whenever they differ
-- Definitions no longer shipped are cleaned up
+- Definitions no longer shipped are cleaned up, edited or not
 - Custom agents and non-UluOps MCP servers are left alone, with two known
   edges: a hook whose command *contains* the UluOps ownership marker (e.g. a
   hand-forked copy of our agent-metrics hook) is treated as ours and replaced
@@ -385,6 +387,8 @@ npx @uluops/setup --uninstall --harness opencode,gemini-cli
 # Same as no filter — uninstall everything
 npx @uluops/setup --uninstall --all-detected
 ```
+
+**A definition you changed after setup installed it, or replaced with a newer one, is left in place and named.** (For an install last run with setup 0.25.0 or earlier, only newer ones can be recognized; re-run setup first to protect edits made after that.)
 
 Removes only UluOps-managed files: agents, commands, skills, MCP config entries, the metrics hook, shell profile export (if `--shell` was used), and the global `@uluops/cli` package (only if this setup installed it — a CLI you installed yourself is left alone). Your custom agents and other MCP servers are preserved. `--harness` accepts the same names and aliases as install (`claude` works for `claude-code`).
 

@@ -11,6 +11,7 @@ import type {
   PartialStep,
 } from "../lib/manifest.js";
 import { localDefsRoot } from "../lib/paths.js";
+import { hashInstalled, splitOwned } from "../lib/ownership.js";
 import { uninstallAgents } from "../steps/agents.js";
 import { uninstallCommands } from "../steps/commands.js";
 import { uninstallSkills } from "../steps/skills.js";
@@ -476,6 +477,9 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
             : (prevHooks?.hooksInstalledVersion ?? null),
           partial: r.partial ?? null,
         };
+        harnessEntry.fileHashes = await hashInstalled(
+          r.harnessName, newDefsPath, harnessEntry, prevLists?.fileHashes,
+        );
         manifest.harnesses[r.harnessName] = harnessEntry;
       }
 
@@ -574,10 +578,12 @@ async function cleanUpVacatedSharedTrees(
     }
     try {
       let removed = 0;
-      for (const { entry } of movers) {
-        removed += await uninstallAgents(entry.agents, path);
-        removed += await uninstallCommands(entry.commands, path);
-        removed += await uninstallSkills(entry.skills ?? [], path);
+      for (const { harnessName, entry } of movers) {
+        const { owned, changed } = await splitOwned(harnessName, entry);
+        removed += await uninstallAgents(owned.agents, path);
+        removed += await uninstallCommands(owned.commands, path);
+        removed += await uninstallSkills(owned.skills, path);
+        if (changed.length > 0) warn(`Left in ${path}, changed since setup installed them: ${changed.join(", ")}`);
       }
       // Then the directories they leave empty, deepest first. rmdir refuses
       // a non-empty directory, so anything the user keeps there survives.

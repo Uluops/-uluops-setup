@@ -133,19 +133,78 @@ function serverBlock(
   pkg: string,
   apiKey: string,
   seedTools: readonly string[],
+  extras: ServerExtras,
 ): string {
   const lines: string[] = [
     `[mcp_servers.${name}]`,
     `command = "npx"`,
     `args = ["-y", ${tomlString(pkg)}]`,
+    ...extras.main,
     ``,
     `[mcp_servers.${name}.env]`,
     `ULUOPS_API_KEY = ${tomlString(apiKey)}`,
+    ...extras.env,
   ];
   for (const tool of seedTools) {
     lines.push(``, toolBlock(name, tool));
   }
   return lines.join("\n");
+}
+
+/** Lines a user added to a server's main and env tables, carried over a re-run. */
+interface ServerExtras {
+  main: string[];
+  env: string[];
+}
+
+/** Collect them: every assignment except the ones setup writes. A value may span lines (an array). */
+function readServerExtras(raw: string, name: string): ServerExtras {
+  const extras: ServerExtras = { main: [], env: [] };
+  let table: "main" | "env" | null = null;
+  let remote = false;
+  let depth = 0;
+  let target: string[] | null = null;
+  const bare = (s: string) => s.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, "").replace(/#.*/, "");
+  const nesting = (s: string) => (s.match(/[[{]/g)?.length ?? 0) - (s.match(/[\]}]/g)?.length ?? 0);
+  const addEnv = (key: string, line: string) => {
+    if (key !== "ULUOPS_API_KEY") extras.env.push(line);
+  };
+
+  for (const line of raw.split("\n")) {
+    const trimmed = line.trim();
+    if (depth > 0) {
+      target?.push(line);
+      depth += nesting(bare(line));
+      continue;
+    }
+    if (trimmed.startsWith("[")) {
+      const header = trimmed.match(/^\[([^\]]+)\]$/)?.[1] ?? "";
+      table = isServerTableFor(name, header) ? "main" : isServerEnvTableFor(name, header) ? "env" : null;
+      continue;
+    }
+    if (table === null || trimmed === "") continue;
+    const key = trimmed.match(/^([\w.-]+|"[^"]+")\s*=/)?.[1]?.replace(/"/g, "");
+    target = null;
+    if (key === undefined) {
+      extras[table].push(line); // a comment
+    } else if (table === "env") {
+      addEnv(key, line);
+    } else if (key === "env") {
+      for (const m of trimmed.slice(trimmed.indexOf("{")).matchAll(/([\w-]+)\s*=\s*("(?:[^"\\]|\\.)*"|'[^']*')/g)) {
+        addEnv(m[1]!, `${m[1]!} = ${m[2]!}`);
+      }
+    } else if (key.startsWith("env.")) {
+      addEnv(key.slice(4), trimmed.slice(4));
+    } else if (key === "url") {
+      remote = true;
+    } else if (key !== "command" && key !== "args") {
+      target = extras.main;
+      target.push(line);
+    }
+    depth = nesting(bare(trimmed));
+  }
+  // A remote entry's keys do not fit a command entry: replace it whole.
+  return remote ? { main: [], env: [] } : extras;
 }
 
 function isServerTableFor(name: string, table: string): boolean {
@@ -251,10 +310,13 @@ class CodexMcpConfig implements McpConfigStrategy {
     // Detect prior user customization BEFORE we strip anything. A hand-tuned
     // config (any `[mcp_servers.NAME.tools.*]` block present) signals user
     // intent — we replay only main + env, leaving the user's per-tool
-    // approval choices untouched. A fresh config gets the seeded read-tool
+    // approval choices untouched, with any other setting they added to those two. A fresh config gets the seeded read-tool
     // approvals so first-launch UX skips the prompt cascade.
     const trackerHasUserTools = hasUserToolEntries(raw, "uluops-tracker");
     const registryHasUserTools = hasUserToolEntries(raw, "uluops-registry");
+
+    const trackerExtras = readServerExtras(raw, "uluops-tracker");
+    const registryExtras = readServerExtras(raw, "uluops-registry");
 
     raw = removeServerConfigBlocks(
       removeServerConfigBlocks(raw, "uluops-tracker"),
@@ -267,12 +329,14 @@ class CodexMcpConfig implements McpConfigStrategy {
         OPS_MCP_SPEC,
         apiKey,
         trackerHasUserTools ? [] : TRACKER_READ_TOOLS,
+        trackerExtras,
       ),
       serverBlock(
         "uluops-registry",
         REGISTRY_MCP_SPEC,
         apiKey,
         registryHasUserTools ? [] : REGISTRY_READ_TOOLS,
+        registryExtras,
       ),
     ].join("\n\n");
     return { [RAW_TOML]: [raw.trimEnd(), blocks].filter(Boolean).join("\n\n") + "\n" };

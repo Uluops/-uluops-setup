@@ -13,6 +13,30 @@ interface McpServerConfig {
   args: string[];
   env: Record<string, string>;
   trust?: boolean;
+  [key: string]: unknown;
+}
+
+/** Backend URLs setup stamped into every entry before 0.6.5. Dropped on a re-run so the server resolves them. */
+const OLD_STAMPED_ENV: Record<string, string> = {
+  ULUOPS_BASE_URL: "https://api.uluops.ai/api/v1",
+  ULUOPS_REGISTRY_URL: "https://api.uluops.ai/api/v1/registry",
+};
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** An env block for a UluOps entry: what the user added, and the current key. */
+export function mergeServerEnv(previous: unknown, apiKey: string): Record<string, string> {
+  const kept = isRecord(previous)
+    ? Object.entries(previous).filter(([k, v]) => OLD_STAMPED_ENV[k] !== v)
+    : [];
+  return { ...(Object.fromEntries(kept) as Record<string, string>), ULUOPS_API_KEY: apiKey };
+}
+
+/** The user's existing entry, or {} when there is none or it is a remote (`url`) one, whose keys do not fit a command entry. */
+export function reusableEntry(entry: unknown): Record<string, unknown> {
+  return isRecord(entry) && !("url" in entry) && !("httpUrl" in entry) ? entry : {};
 }
 
 export interface ClaudeConfig {
@@ -158,7 +182,9 @@ export async function readConfig(path: string): Promise<ClaudeConfig> {
 }
 
 /**
- * Merge UluOps MCP server entries into a config, preserving all other keys.
+ * Merge UluOps MCP server entries into a config, preserving all other keys. Inside the two
+ * entries setup owns the command, the pinned args and the API key; anything else there is
+ * the user's and stays, `ULUOPS_ALLOW_DESTRUCTIVE` above all.
  */
 export function mergeUluopsMcp(
   config: ClaudeConfig,
@@ -166,7 +192,16 @@ export function mergeUluopsMcp(
   trust = false,
 ): ClaudeConfig {
   const existing = config.mcpServers ?? {};
-  const trustField = trust ? { trust: true } : {};
+  const entry = (name: string, spec: string): McpServerConfig => {
+    const old = reusableEntry(existing[name]);
+    return {
+      ...(trust ? { trust: true } : {}),
+      ...old,
+      command: "npx",
+      args: ["-y", spec],
+      env: mergeServerEnv(old["env"], apiKey),
+    };
+  };
 
   // Backend URLs are resolved by the respective MCP servers (@uluops/ops-mcp
   // and @uluops/registry-mcp) against their bundled SDKs. Stamping
@@ -176,22 +211,8 @@ export function mergeUluopsMcp(
     ...config,
     mcpServers: {
       ...existing,
-      "uluops-tracker": {
-        command: "npx",
-        args: ["-y", OPS_MCP_SPEC],
-        env: {
-          ULUOPS_API_KEY: apiKey,
-        },
-        ...trustField,
-      },
-      "uluops-registry": {
-        command: "npx",
-        args: ["-y", REGISTRY_MCP_SPEC],
-        env: {
-          ULUOPS_API_KEY: apiKey,
-        },
-        ...trustField,
-      },
+      "uluops-tracker": entry("uluops-tracker", OPS_MCP_SPEC),
+      "uluops-registry": entry("uluops-registry", REGISTRY_MCP_SPEC),
     },
   };
 }

@@ -39,6 +39,11 @@ export interface HarnessManifest {
   agents: string[];
   commands: string[];
   skills?: string[];
+  /**
+   * `agents/x.md` → SHA-256 of what setup last wrote there (0.26.0+, `lib/ownership.ts`).
+   * Uninstall deletes only files that still match. Absent on older entries.
+   */
+  fileHashes?: Record<string, string>;
   hooksInstalled: boolean;
   /**
    * Version of @uluops/agent-metrics whose dist/ was copied into the harness tree.

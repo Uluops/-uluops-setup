@@ -11,6 +11,7 @@ All notable changes to `@uluops/setup` will be documented in this file.
 ### Added
 
 - **`--replace-newer`** overwrites installed agents and commands that are newer than the bundled ones, naming each with both versions. Without it they are kept.
+- **`/pipelines:prompt-audit`**, with the `prompt-security-analyst` agent its first gate runs and that agent's `/agents:prompt-security` command. The LEGACY `/workflows:prompt-audit` named that agent too, and it was not installed.
 
 ### Changed
 
@@ -18,11 +19,13 @@ All notable changes to `@uluops/setup` will be documented in this file.
   - **What is compared:** the version in the line at the end of the file (`*Generated from CDL v2.0.0 | Command: validate v1.0.3*`), then the definition language version on that line. Not the frontmatter: commands, Gemini CLI agents and Codex agents have no version there.
   - **Same version, different content:** still replaced, now named in the output. Nothing in the file says which side is newer, and corrected renders do ship without a version bump (16 files in this release). An older definition language version counts as the same version here, so an edited file is always named. An edit in place is not kept: save it under a name setup does not ship (README, "How updates work").
   - A file without that line, and Codex skill files, are replaced whenever they differ, as before.
-  - A kept file that setup never installed is not added to the manifest, so `--uninstall` leaves it alone.
+  - A kept file that setup never installed is not added to the manifest.
+- **`--uninstall` leaves and names a definition that changed since setup installed it**, edited or replaced by a newer one; it used to delete it. The manifest now records a hash of what setup wrote (`fileHashes`, optional). For an entry written by an older setup only a newer version can be recognized, so re-run setup before relying on this for edits.
+- **A re-run keeps settings you added to the two UluOps MCP entries**, on all four harnesses. It used to rewrite them whole and silently drop, for example, `ULUOPS_ALLOW_DESTRUCTIVE=false`, which turned the destructive tracker tools back on. **If you set that, check that it is still there.** Setup still updates the command, the pinned version and the API key, and replaces a remote (`url`) entry whole. On Gemini CLI, `"trust": false` now survives; removing `trust` does not.
 - **The bundled agents and commands are current again:** rendered from uluops-agent-workflows `1814846f` with udl 0.65.0. They dated from 2026-10-30 (`41658a03`).
-  - The three `/workflows:` commands are now labelled LEGACY and name a `/pipelines:` command as the current version. **Setup does not install those pipelines yet**; the workflows still install and are frozen.
+  - The three `/workflows:` commands are now labelled LEGACY and name a `/pipelines:` command as the current version. **Setup installs only `prompt-audit` of those three so far**; the workflows still install and are frozen.
 - **Bundled agent-metrics 0.15.0 -> 0.15.1** (the hook setup copies and pins). Its CHANGELOG has the full list. A global `agent-metrics` CLI is not upgraded by setup: run `npm install -g @uluops/agent-metrics@0.15.1`.
-- **`--list` shows the two pipelines setup installs**, and each LEGACY workflow's successor in full. It names a command by its file, which is what you type: `/pipelines:aristotle`, not `aristotle-pipeline`.
+- **`--list` shows the pipelines setup installs**, and each LEGACY workflow's successor in full. It names a command by its file, which is what you type: `/pipelines:aristotle`, not `aristotle-pipeline`.
 - **The conflict check counts only files that would change.** A first install no longer asks about, or refuses over, files that are identical to the bundled ones or newer than them.
 - **"Run again to update" now prints `npx @uluops/setup@latest`.** Without `@latest`, npx runs a globally installed setup at its old version.
 - The metrics hook notice and the README name everything the hook stores. Session ids, working directory and git branch were missing.

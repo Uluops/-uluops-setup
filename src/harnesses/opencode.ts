@@ -21,6 +21,7 @@ import {
 import { ULUOPS_SERVERS, ConfigParseError, type HarnessProfile, type McpConfigStrategy } from "./types.js";
 import { atomicWrite } from "../lib/atomic-write.js";
 import { isEnoent } from "../lib/file-ops.js";
+import { mergeServerEnv, reusableEntry } from "../lib/config-merger.js";
 import { OPS_MCP_SPEC, REGISTRY_MCP_SPEC } from "../lib/mcp-packages.js";
 
 interface OpenCodeMcpServer {
@@ -95,30 +96,23 @@ class OpenCodeMcpConfig implements McpConfigStrategy {
     const existing = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
     // Backend URLs resolved by @uluops/ops-mcp and @uluops/registry-mcp via
     // their bundled SDKs. See lib/config-merger.ts for rationale.
-    const tracker: OpenCodeMcpServer = {
-      type: "local",
-      command: ["npx", "-y", OPS_MCP_SPEC],
-      enabled: true,
-      timeout: 30000,
-      environment: {
-        ULUOPS_API_KEY: apiKey,
-      },
-    };
-    const registry: OpenCodeMcpServer = {
-      type: "local",
-      command: ["npx", "-y", REGISTRY_MCP_SPEC],
-      enabled: true,
-      timeout: 30000,
-      environment: {
-        ULUOPS_API_KEY: apiKey,
-      },
+    const entry = (name: string, spec: string): OpenCodeMcpServer => {
+      const old = reusableEntry(existing[name]);
+      return {
+        enabled: true,
+        timeout: 30000,
+        ...old,
+        type: "local",
+        command: ["npx", "-y", spec],
+        environment: mergeServerEnv(old["environment"], apiKey),
+      };
     };
     return {
       ...config,
       mcp: {
         ...existing,
-        "uluops-tracker": tracker,
-        "uluops-registry": registry,
+        "uluops-tracker": entry("uluops-tracker", OPS_MCP_SPEC),
+        "uluops-registry": entry("uluops-registry", REGISTRY_MCP_SPEC),
       },
     };
   }
