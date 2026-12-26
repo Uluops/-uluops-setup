@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { installAgents } from "../steps/agents.js";
 import { installCommands } from "../steps/commands.js";
-import { installAgentsDefs } from "../commands/helpers.js";
+import { checkConflicts, installAgentsDefs } from "../commands/helpers.js";
 import { compareStamps, readStamp } from "../lib/definition-stamp.js";
 import { ASSETS_DIR } from "../lib/paths.js";
 import type { HarnessProfile } from "../harnesses/index.js";
@@ -113,6 +113,47 @@ describe("installing over a newer definition", () => {
     expect(out).toMatch(/code-validator-agent\.md.*99\.10\.0/);
     expect(out).toContain("--replace-newer");
     expect(await readdir(join(dir, "agents"))).toEqual(["code-validator-agent.md"]);
+  });
+});
+
+describe("what a run says about the files it replaces (consumer-validate run #41)", () => {
+  const rel = "agents/code-validator-agent.md";
+
+  async function printed(run: () => Promise<unknown>): Promise<string> {
+    const lines: string[] = [];
+    const log = vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => { lines.push(a.join(" ")); });
+    const warned = vi.spyOn(console, "warn").mockImplementation((...a: unknown[]) => { lines.push(a.join(" ")); });
+    try { await run(); } finally { log.mockRestore(); warned.mockRestore(); }
+    return lines.join("\n");
+  }
+
+  it("names a same-version file rendered from an older language: it may hold an edit", async () => {
+    await plant("claude-code", rel, null, "0.0.1");
+    const res = await installAgents(profile("claude-code"), false, false);
+    expect(await installed(rel)).toBe(await asset("claude-code", rel));
+    expect(res.replacedSameVersion).toEqual(["code-validator-agent.md"]);
+  });
+
+  it.each([[true, "Would overwrite"], [false, "Overwrote"]])(
+    "--replace-newer names each newer file with both versions (dryRun %s)", async (dryRun, verb) => {
+      await plant("claude-code", rel, "99.10.0");
+      const out = await printed(() =>
+        installAgentsDefs(profile("claude-code"), { localDefs: false, dryRun, replaceNewer: true }));
+      expect(out).toContain(`${verb} 1 agent(s) newer than the ones bundled here`);
+      expect(out).toMatch(/code-validator-agent\.md: installed 99\.10\.0, bundled \d/);
+    });
+
+  it("the no-terminal refusal does not count files that would be kept or are identical", async () => {
+    await plant("claude-code", rel, "99.10.0");
+    await writeFile(join(dir, "agents/docs-validator-agent.md"), await asset("claude-code", "agents/docs-validator-agent.md"));
+    await expect(checkConflicts(profile("claude-code"), false)).resolves.toBeUndefined();
+
+    await plant("claude-code", "agents/code-auditor-agent.md", null);
+    let message = "";
+    await printed(() => checkConflicts(profile("claude-code"), false).catch((e: Error) => { message = e.message; }));
+    expect(message).toContain("1 existing file(s) would be overwritten");
+    await printed(() => checkConflicts(profile("claude-code"), false, true).catch((e: Error) => { message = e.message; }));
+    expect(message).toContain("2 existing file(s) would be overwritten");
   });
 });
 

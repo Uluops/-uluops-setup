@@ -1,5 +1,5 @@
-import { readFile, access } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile, access, mkdir } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import type { HarnessProfile } from "../harnesses/index.js";
 import { checkMcpPackageAvailability } from "../lib/config-merger.js";
 import { findProjectRoot } from "../lib/paths.js";
@@ -66,6 +66,9 @@ export async function installMcp(
     const config = await profile.mcpConfig.read(configPath);
     const merged = profile.mcpConfig.merge(config, apiKey);
     if (!dryRun) {
+      // The harness may never have been started, so its config folder may not exist. Created
+      // here, not in atomicWrite: uninstall writes too and must not create folders.
+      await mkdir(dirname(configPath), { recursive: true });
       await profile.mcpConfig.write(configPath, merged);
     }
   });

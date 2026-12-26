@@ -20,7 +20,7 @@ npx @uluops/setup
 
 ## Supported harnesses
 
-**To upgrade, re-run `npx @uluops/setup`, then restart the affected harness** (or its MCP connections): a re-run refreshes the MCP entries and the hook files. Setup 0.26.0 bundles agent-metrics **0.15.1** and pins tracker MCP **0.38.0** and registry MCP **0.21.0** in the configs it writes; what changed inside each server is in its own CHANGELOG.
+**To upgrade, run `npx @uluops/setup@latest`, then restart the affected harness** (or its MCP connections). Without `@latest`, npx runs a globally installed setup at whatever version that is. A re-run refreshes the MCP entries and the hook files. Setup 0.26.0 bundles agent-metrics **0.15.1** and pins tracker MCP **0.38.0** and registry MCP **0.21.0** in the configs it writes; what changed inside each server is in its own CHANGELOG.
 
 Optional global CLI installs resolve npm's current release when the CLI is absent. Setup preserves an existing global CLI rather than upgrading it; update existing `@uluops/cli` or `@uluops/agent-metrics` global installs with npm.
 
@@ -35,7 +35,7 @@ All four are stable targets; they differ in what each harness can load. How to p
 
 > **⚠️ Gemini CLI: setup turns off its confirmation prompt for every UluOps tool.** It writes `trust: true` on both UluOps server entries in `~/.gemini/settings.json`, so Gemini CLI runs every tool on those servers without asking — write-side tools included. That covers the tracker's 12 destructive tools (`delete_run`, `soft_delete_project`, `merge_issues`, …), which stay enabled unless `ULUOPS_ALLOW_DESTRUCTIVE=false` is set in the tracker server's `env` (setup does not set it). To be asked before tool calls, remove `"trust": true` from either entry; a re-run of setup writes it back.
 
-> **Codex is the opposite:** the TOML writer seeds `approval_mode = "approve"` only for the read-side MCP tools exported by `@uluops/ops-mcp` and `@uluops/registry-mcp`, so interactive sessions don't prompt on every `list_*`/`get_*`/`query_*` call. Write-side tools (`save_run`, `bulk_update_status`, `publish_definition`, etc.) are intentionally NOT pre-approved — Codex still asks before any state-changing operation. A re-install over a hand-tuned config (any `[mcp_servers.<server>.tools.*]` block present) preserves your customizations verbatim and skips the seed step.
+> **Codex is the opposite:** the TOML writer seeds `approval_mode = "approve"` only for the read-side MCP tools exported by `@uluops/ops-mcp` and `@uluops/registry-mcp`, so interactive sessions don't prompt on every `list_*`/`get_*`/`query_*` call. Write-side tools (`save_run`, `bulk_update_status`, `publish_definition`, etc.) are intentionally NOT pre-approved — Codex still asks before any state-changing operation. A re-install over a hand-tuned config (any `[mcp_servers.<server>.tools.*]` block present) keeps those tool blocks and skips the seed step; the server's main and `env` tables are rewritten.
 
 ## Choosing harnesses
 
@@ -46,7 +46,7 @@ npx @uluops/setup --harness claude-code,gemini-cli # a subset
 npx @uluops/setup --all-detected                   # every detected stable harness (same as --harness all)
 ```
 
-`--harness` takes a name, a comma-separated list, or `all`; it cannot be combined with `--all-detected` unless it is `all`. Passing `--harness <name>` always wins — detection is skipped. Detection only returns harnesses marked stable.
+`--harness` takes a name, a comma-separated list, or `all`; it cannot be combined with `--all-detected` unless it is `all`. Passing `--harness <name>` always wins — detection is skipped, and the harness's config folder is created if it does not exist yet. Detection only returns harnesses marked stable.
 
 With neither flag, setup probes your home directory for known harness install markers:
 
@@ -93,6 +93,8 @@ Once-per-run steps (API key, signup, CLI install) run a single time across the b
 
 > Paths shown are for Claude Code (default). Gemini CLI installs agents as `.md` and commands as `.toml` to `~/.gemini/`. OpenCode installs agents to `~/.config/opencode/agents/`. Codex installs agents as `.toml` to `~/.codex/agents/` and ships a single `uluops-operator` skill under `~/.codex/skills/` instead of slash commands. Agent definitions and commands are rendered for each harness from a single source when the package is built, and copied as-is at install time.
 
+The three workflow commands are labelled LEGACY: they still work and are frozen, and each names a `/pipelines:` command as its current version. **Setup does not install those three pipelines**; the two it installs are `/pipelines:ship` and `/pipelines:aristotle`.
+
 The installer runs these steps in sequence:
 
 1. **Authenticate** — Asks whether you're creating a new account. New users sign up with email + password (this needs a terminal); returning users paste an API key. The question is skipped when a key is already supplied (`--api-key`, `ULUOPS_API_KEY`), with `--signup`, when credentials are already saved, and in [non-interactive runs](#interactive-and-non-interactive-runs).
@@ -134,9 +136,9 @@ On a terminal, setup can ask:
 - for an optional UluOps username;
 - whether to install `@uluops/cli` and `@uluops/agent-metrics` globally (unless `--with-…` / `--no-…` decide);
 - to confirm writing your shell profile, if you passed `--shell`;
-- to confirm overwriting existing files that match UluOps definitions (first install, or after a partial one).
+- to confirm overwriting existing files that have the name of a UluOps definition and different content (first install, or after a partial one).
 
-A non-interactive run never prompts. Every detected stable harness installs; the username and the global CLIs are skipped unless you pass `--username` / `--with-cli` / `--with-agent-metrics-cli`; `--shell` writes the profile without asking; `--signup` cannot run (it needs to ask for an email and password). With `--yes`, existing files that match UluOps definitions are overwritten; with no terminal and no `--yes`, setup refuses to overwrite them (exit 1) rather than guess.
+A non-interactive run never prompts. Every detected stable harness installs; the username and the global CLIs are skipped unless you pass `--username` / `--with-cli` / `--with-agent-metrics-cli`; `--shell` writes the profile without asking; `--signup` cannot run (it needs to ask for an email and password). With `--yes`, existing files that have the name of a UluOps definition and different content are overwritten without a backup, except agents and commands newer than the bundled ones ([how that is decided](#how-updates-work)); with no terminal and no `--yes`, setup refuses to overwrite them (exit 1) rather than guess.
 
 ### Options
 
@@ -184,7 +186,8 @@ npx @uluops/setup [options]
                        @uluops/agent-metrics CLI prompt is also suppressed.
   --skip-validation    Accept the API key without server verification, and skip
                        the API health check
-  --list               Show available agents and workflows without installing
+  --list               Show available workflows, pipelines and agents without
+                       installing
   --verify             Check installation health: manifest, files, MCP config, API key (no changes)
   --uninstall          Remove what setup installed — files it recorded, MCP
                        entries, the hook — for every harness in the manifest,
@@ -204,15 +207,19 @@ npx @uluops/setup [options]
 ### Advanced Commands
 
 #### Preview available agents (`--list`)
-Displays all agents and workflows included in the current version of the setup tool.
+Displays all workflows, pipelines and agents included in the current version of the setup tool.
 
 ```text
   ⟨u⟩ ulu·ops v0.26.0 — available agents and workflows
 
   WORKFLOWS
-    /workflows:post-implementation    LEGACY, frozen (canonical pipeline is...
-    /workflows:pre-implementation     LEGACY, frozen (canonical pipeline is...
-    /workflows:prompt-audit           LEGACY, frozen (canonical pipeline is...
+    /workflows:post-implementation    LEGACY, frozen (canonical pipeline is /pipelines:post-implementation).
+    /workflows:pre-implementation     LEGACY, frozen (canonical pipeline is /pipelines:pre-implementation).
+    /workflows:prompt-audit           LEGACY, frozen (canonical pipeline is /pipelines:prompt-audit).
+
+  PIPELINES
+    /pipelines:aristotle              Sequential four-phase Aristotelian analysis.
+    /pipelines:ship                   Final ship gate.
 
   AGENTS (run individually)                              MODEL
     /agents:anxiety-reader            Reads from the pos... sonnet
@@ -313,10 +320,11 @@ npx @uluops/setup --with-cli --with-agent-metrics-cli
 Re-running `npx @uluops/setup` is designed to be safe to repeat:
 
 - **A re-run without `--scope` / `--local-defs` / `--no-local-defs` keeps each harness where it was installed** (the scope the manifest recorded for it); a harness not yet in the manifest gets the defaults (global). An explicit `--scope` moves the MCP config — setup then warns that the entries in the old file were left in place.
+- The two UluOps MCP server entries are rewritten whole: a setting you added to one, such as `ULUOPS_ALLOW_DESTRUCTIVE=false` in its `env`, is lost and must be added again
 - Unchanged files are skipped (content hash comparison)
 - Files older than the bundled version are updated
-- **An installed agent or command newer than the bundled one is kept and named**; `--replace-newer` overwrites it. Setup bundles a snapshot of the definitions, so yours can be ahead. The version compared is the one in the file's last line (`*Generated from … v1.2.3*`), then the definition language version on the same line
-- A file with the same version but different content is replaced and named. If you edit a definition in place, raise that version or your edit is lost. A file without that last line, and Codex skill files, are replaced whenever they differ
+- **An installed agent or command newer than the bundled one is kept and named**; `--replace-newer` overwrites it. Setup bundles a snapshot of the definitions, so yours can be ahead. The version compared is the one in the `*Generated from … | Agent: name v1.2.3*` line at the end of the file (not `version:` at the top), then the definition language version on the same line
+- **An edit you make to an installed definition is not kept.** A file with the bundled version but different content is replaced and named in the output, without a backup. Raising the version in the `*Generated from …*` line protects an edit only until setup bundles that version or a later one. To keep a changed command, save it under a filename setup does not ship; for an agent, change its `name:` too. A file without that line, and Codex skill files, are replaced whenever they differ
 - Definitions no longer shipped are cleaned up
 - Custom agents and non-UluOps MCP servers are left alone, with two known
   edges: a hook whose command *contains* the UluOps ownership marker (e.g. a
@@ -356,7 +364,7 @@ An unreachable npm does not fail an install or `--verify`; it prints a warning (
 
 - **Agents not appearing:** Ensure you have restarted your harness (Claude Code, etc.) after running setup. For Claude Code, simply exit and restart the CLI.
 - **MCP errors:** If the harness fails to start the MCP servers, ensure `npx` is available in your PATH. You can check your config at `~/.claude.json` or `~/.config/opencode/opencode.json`.
-- **`<package>@<version> is not published on npm (HTTP 404)`:** This setup version pins an MCP server release that npm does not have, so setup stopped before writing that harness's config (the API key had already been saved to `~/.uluops/credentials.json`; nothing else was written). Run `npx @uluops/setup@latest`, or report it. If npm merely can't be reached, setup warns and continues.
+- **`<package>@<version> is not published on npm (HTTP 404)`:** This setup version pins an MCP server release that npm does not have, so setup stopped before writing that harness's config (the API key had already been saved to `~/.uluops/credentials.json`; nothing else was written). Run `npx @uluops/setup@latest`, or [report it](https://github.com/Uluops/-uluops-setup/issues). If npm merely can't be reached, setup warns and continues.
 - **Another setup is running / lock held:** Setup keeps `~/.uluops/install.lock` while it runs. The message says which case you are in: a live holder (wait; a crashed one is reclaimed automatically once its process is gone or after 30 minutes) or one that could not be verified (never reclaimed automatically — remove the directory it names if no setup is running).
 - **API key rejected:** Verify your key at [app.uluops.ai](https://app.uluops.ai). Behind a corporate proxy, note that setup's own API calls do **not** honor `HTTPS_PROXY` (Node's fetch ignores proxy env vars) — use `--skip-validation` to complete setup offline and verify the key later from a network that can reach `api.uluops.ai`.
 - **`@uluops/cli` install warning:** If setup warns it could not install the CLI globally (EACCES, nvm prefix mismatch, network), the rest of setup still completes. Run `npm install -g @uluops/cli` yourself when convenient — once it's on your PATH, every subsequent `npx @uluops/setup` will see it and skip the install step.
@@ -384,8 +392,10 @@ Removes only UluOps-managed files: agents, commands, skills, MCP config entries,
 
 ## Data & privacy
 
-The metrics hook (step 5) captures **agent execution metadata only** — token
-counts, durations, model and agent names, the version, path and content hash of
+The metrics hook (step 5) captures **agent execution metadata, not prompts or
+output** — token and tool-call counts, start and end times, model and agent names,
+session, prompt and agent ids, the session's name, the working directory, project
+path and git branch, the harness version, the version, path and content hash of
 the agent definition file that ran (agent-metrics 0.12.0+), and, on Claude Code
 with agent-metrics 0.14.0+, the **paths and content hashes of the files an
 agent's prompt names with `[target:<kind>:<path>]`** (the `PreToolUse` event)

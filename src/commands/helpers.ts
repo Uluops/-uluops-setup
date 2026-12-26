@@ -28,6 +28,7 @@ import { writeShellExport } from "../steps/shell.js";
 import { probeHookSupport } from "../lib/settings-merger.js";
 import { localDefsRoot, ASSETS_DIR } from "../lib/paths.js";
 import { listFilesRecursive } from "../lib/file-ops.js";
+import { copyDefinition } from "../lib/definition-stamp.js";
 import { getHealthTimeout } from "../lib/health.js";
 import { TRACKER_HEALTH_URL, REGISTRY_HEALTH_URL } from "../lib/api-urls.js";
 import { ok, warn, fail, info } from "../lib/display.js";
@@ -201,17 +202,22 @@ export async function configureMcpStep(
 }
 
 /**
- * Name what a definition step did not simply copy: newer files it kept, and files it replaced
- * that already had the bundled version (a local edit there is gone, so it is said).
+ * Name what a definition step did not simply copy: newer files it kept or, with
+ * --replace-newer, overwrote, and files it replaced that already had the bundled version
+ * (a local edit there is gone, so it is said).
  */
 function reportVersionOutcomes(
   noun: string,
-  res: Pick<AgentsResult, "kept" | "replacedSameVersion">,
+  res: Pick<AgentsResult, "kept" | "replacedSameVersion" | "replacedNewer">,
   dryRun: boolean,
 ): void {
   if (res.kept.length > 0) {
     warn(`Kept ${res.kept.length} ${noun}(s) newer than the ones bundled here (--replace-newer overwrites them):`);
     for (const k of res.kept) info(`    ${k.file}: installed ${k.installed}, bundled ${k.bundled}`);
+  }
+  if (res.replacedNewer.length > 0) {
+    warn(`${dryRun ? "Would overwrite" : "Overwrote"} ${res.replacedNewer.length} ${noun}(s) newer than the ones bundled here (--replace-newer):`);
+    for (const k of res.replacedNewer) info(`    ${k.file}: installed ${k.installed}, bundled ${k.bundled}`);
   }
   if (res.replacedSameVersion.length > 0) {
     info(
@@ -386,9 +392,10 @@ export async function configureMetricsStep(
     info(
       chalk.dim(
         (profile.name === "claude-code"
-          ? "  Captures agent token/duration metadata, plus the paths and content hashes of files an\n" +
-            "  agent's prompt names with [target:…], to a local buffer (nothing is sent).\n"
-          : "  Captures agent token/duration metadata to a local buffer (nothing is sent).\n") +
+          ? "  Captures agent token/duration metadata, session ids, project folder and git branch, plus the\n" +
+            "  paths and content hashes of files an agent's prompt names with [target:…], to a local buffer\n" +
+            "  (nothing is sent).\n"
+          : "  Captures agent token/duration metadata, session ids, project folder and git branch to a local buffer (nothing is sent).\n") +
           "  Skip with --no-metrics · uluops.ai/privacy",
       ),
     );
@@ -628,9 +635,9 @@ export async function configureShell(
       }
     }
     await writeShellExport(env.shellProfile, apiKey, opts.dryRun);
-    ok(`ULUOPS_API_KEY added to ${env.shellProfile}`);
+    ok(`${opts.dryRun ? "Would add ULUOPS_API_KEY" : "ULUOPS_API_KEY added"} to ${env.shellProfile}`);
     warn(
-      "API key stored in plaintext in shell profile. Consider rotating if shared machine.",
+      `API key ${opts.dryRun ? "would be stored" : "stored"} in plaintext in shell profile. Consider rotating if shared machine.`,
     );
     modified = true;
   } else if (opts.shell) {
@@ -659,7 +666,8 @@ export async function confirmShellWrite(profilePath: string): Promise<boolean> {
  * Files a first install would overwrite, across every surface setup writes:
  * agents, commands and skills. Returns paths like `agents/x.md`,
  * `commands/agents/audit.md`, `skills/uluops/SKILL.md`, plus each destination
- * that exists but could not be read (conflicts there are unknown).
+ * that exists but could not be read (conflicts there are unknown). A file this run would
+ * leave as it is (identical, or newer without `replaceNewer`) is not a conflict.
  *
  * Until 0.19.0 only agents were checked, so a user's own command with a
  * shipped name was overwritten without a prompt, recorded in the manifest,
@@ -668,6 +676,7 @@ export async function confirmShellWrite(profilePath: string): Promise<boolean> {
 export async function findDefinitionConflicts(
   profile: HarnessProfile,
   localDefs: boolean,
+  replaceNewer = false,
 ): Promise<{ conflicts: string[]; unreadable: { dir: string; error: string }[] }> {
   const localRoot = localDefs ? await localDefsRoot(profile.name) : null;
   const surfaces: { name: string; src: string; dest: string | null | undefined }[] = [
@@ -717,7 +726,12 @@ export async function findDefinitionConflicts(
     }
     const present = new Set(existing);
     for (const file of shipped) {
-      if (present.has(file)) conflicts.push(`${surface.name}/${file}`);
+      if (!present.has(file)) continue;
+      const outcome = await copyDefinition(join(surface.src, file), join(surface.dest, file), {
+        dryRun: true,
+        replaceNewer,
+      }).catch(() => null); // unreadable: ask rather than assume it is safe
+      if (outcome === null || outcome.action === "copied") conflicts.push(`${surface.name}/${file}`);
     }
   }
   return { conflicts, unreadable };
@@ -727,8 +741,9 @@ export async function findDefinitionConflicts(
 export async function checkConflicts(
   profile: HarnessProfile,
   localDefs: boolean,
+  replaceNewer = false,
 ): Promise<void> {
-  const { conflicts, unreadable } = await findDefinitionConflicts(profile, localDefs);
+  const { conflicts, unreadable } = await findDefinitionConflicts(profile, localDefs, replaceNewer);
 
   if (unreadable.length > 0) {
     // Unreadable destination = conflicts UNKNOWN, never "no conflicts":
@@ -762,7 +777,7 @@ export async function checkConflicts(
   if (conflicts.length === 0) return;
 
   warn(
-    `Found ${conflicts.length} existing file(s) that match UluOps definitions:`,
+    `Found ${conflicts.length} existing file(s) with the name of a UluOps definition and different content:`,
   );
   for (const f of conflicts.slice(0, 5)) {
     info(`  ${f}`);
@@ -771,7 +786,7 @@ export async function checkConflicts(
     info(`  ... and ${conflicts.length - 5} more`);
   }
   console.log();
-  info("These will be overwritten, except any newer than the bundled version (--replace-newer overwrites those too).");
+  info("These will be overwritten.");
   console.log();
 
   if (isNonInteractive()) {

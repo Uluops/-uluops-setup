@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { printSetupSummary } from "../lib/display.js";
+import { printAgentList, printSetupSummary } from "../lib/display.js";
 import type { PerHarnessResult } from "../commands/per-harness.js";
 import type { HarnessProfile } from "../harnesses/index.js";
 
@@ -45,13 +45,13 @@ function okResult(
     profile: profile(name, displayName, !!counts.metrics),
     status: "ok",
     agentsResult: counts.agents !== undefined
-      ? ({ files: new Array(counts.agents).fill("x") } as unknown as PerHarnessResult["agentsResult"])
+      ? ({ files: Array.from({ length: counts.agents }, (_, i) => `x${i}`) } as unknown as PerHarnessResult["agentsResult"])
       : undefined,
     commandsResult: counts.commands !== undefined
-      ? ({ files: new Array(counts.commands).fill("x") } as unknown as PerHarnessResult["commandsResult"])
+      ? ({ files: Array.from({ length: counts.commands }, (_, i) => `x${i}`) } as unknown as PerHarnessResult["commandsResult"])
       : undefined,
     skillsResult: counts.skills !== undefined
-      ? ({ files: new Array(counts.skills).fill("x") } as unknown as PerHarnessResult["skillsResult"])
+      ? ({ files: Array.from({ length: counts.skills }, (_, i) => `x${i}`) } as unknown as PerHarnessResult["skillsResult"])
       : undefined,
     metricsResult: counts.metrics
       ? ({ hookConfigured: true } as unknown as PerHarnessResult["metricsResult"])
@@ -111,6 +111,30 @@ describe("printSetupSummary — single-harness ok (regression baseline)", () => 
     expect(out).not.toMatch(/\*{4,}/);
     // Restart instruction
     expect(out).toMatch(/Restart OpenCode/);
+  });
+});
+
+describe("printSetupSummary — kept files", () => {
+  it("counts a kept file once, whether or not the manifest records it", async () => {
+    const r = okResult("opencode", "OpenCode");
+    r.agentsResult = {
+      files: ["a.md", "recorded.md"],
+      kept: [{ file: "recorded.md" }, { file: "yours.md" }],
+    } as unknown as PerHarnessResult["agentsResult"];
+    await printSetupSummary({ results: [r] });
+    expect(output()).toContain("3 agents");
+  });
+});
+
+describe("printAgentList", () => {
+  it("lists the installed pipelines and shows each LEGACY workflow's successor in full", async () => {
+    await printAgentList();
+    const out = output();
+    expect(out).toContain("/pipelines:ship");
+    expect(out).toContain("/pipelines:aristotle ");
+    for (const n of ["post-implementation", "pre-implementation", "prompt-audit"]) {
+      expect(out).toMatch(new RegExp(`/workflows:${n} .*/pipelines:${n}\\)`));
+    }
   });
 });
 
@@ -231,7 +255,7 @@ describe("printSetupSummary — re-run hints keep this run's scope", () => {
     const out = output();
     expect(out).toContain("Re-run: npx @uluops/setup --harness opencode --scope local --local-defs");
     expect(out).toContain(
-      "Run again to update: npx @uluops/setup --harness claude-code,opencode --scope local --local-defs",
+      "Run again to update: npx @uluops/setup@latest --harness claude-code,opencode --scope local --local-defs",
     );
   });
 });
@@ -249,8 +273,8 @@ describe("printSetupSummary — per-harness scopes", () => {
       },
     });
     const out = output();
-    expect(out).toContain("npx @uluops/setup --harness claude-code --scope local --local-defs");
-    expect(out).toContain("npx @uluops/setup --harness opencode");
+    expect(out).toContain("npx @uluops/setup@latest --harness claude-code --scope local --local-defs");
+    expect(out).toContain("npx @uluops/setup@latest --harness opencode");
     expect(out).not.toContain("--harness claude-code,opencode");
   });
 });

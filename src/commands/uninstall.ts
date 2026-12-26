@@ -9,6 +9,7 @@ import {
   acquireInstallLock,
   type LockHandle,
 } from "../lib/install-lock.js";
+import { hasCredentialsFile } from "../steps/auth.js";
 import { uninstallMcp } from "../steps/mcp.js";
 import { uninstallAgents } from "../steps/agents.js";
 import { uninstallCommands } from "../steps/commands.js";
@@ -296,8 +297,13 @@ export async function runUninstall(opts: RunUninstallOpts): Promise<void> {
     }
 
     console.log();
-    if (isFullUninstall) {
+    if (opts.dryRun) {
+      info("Dry run complete — nothing was removed.");
+    } else if (isFullUninstall) {
       info("UluOps has been removed. Restart your harness to complete.");
+      if (await hasCredentialsFile()) {
+        info("Your API key is still in ~/.uluops/credentials.json, which @uluops/cli and the SDKs read. Setup does not remove that file.");
+      }
     } else {
       const removed = toUninstall.join(", ");
       info(`Removed UluOps from ${removed}. Restart the affected harness(es) to complete.`);

@@ -2,28 +2,40 @@
 
 All notable changes to `@uluops/setup` will be documented in this file.
 
+## [Unreleased]
+
 ## [0.26.0] - 2026-12-26
 
 **Re-run setup to get the hook fixes; an installed hook keeps running its old agent-metrics until then.**
 
 ### Added
 
-- **`--replace-newer`** overwrites installed agents and commands that are newer than the bundled ones. Without it they are kept.
+- **`--replace-newer`** overwrites installed agents and commands that are newer than the bundled ones, naming each with both versions. Without it they are kept.
 
 ### Changed
 
 - **A re-run no longer replaces a newer installed definition** (tracker 18a83a06). Setup bundles a snapshot of the agents and commands and used to write it over whatever was installed, so upgrading the metrics hook could put two-month-old agents over current ones without a word. It now compares versions, keeps the newer file and names it with both versions. Applies to every harness, `--yes` and `--dry-run` included.
-  - **What is compared:** the version in the last line of the file (`*Generated from CDL v2.0.0 | Command: validate v1.0.3*`), then the definition language version on that line. Not the frontmatter: commands, Gemini CLI agents and Codex agents have no version there.
-  - **Same version, different content:** still replaced, now named in the output. Nothing in the file says which side is newer, and corrected renders do ship without a version bump (16 files in this release). If you edit a definition in place, raise its version.
-  - A file without that last line, and Codex skill files, are replaced whenever they differ, as before.
+  - **What is compared:** the version in the line at the end of the file (`*Generated from CDL v2.0.0 | Command: validate v1.0.3*`), then the definition language version on that line. Not the frontmatter: commands, Gemini CLI agents and Codex agents have no version there.
+  - **Same version, different content:** still replaced, now named in the output. Nothing in the file says which side is newer, and corrected renders do ship without a version bump (16 files in this release). An older definition language version counts as the same version here, so an edited file is always named. An edit in place is not kept: save it under a name setup does not ship (README, "How updates work").
+  - A file without that line, and Codex skill files, are replaced whenever they differ, as before.
   - A kept file that setup never installed is not added to the manifest, so `--uninstall` leaves it alone.
 - **The bundled agents and commands are current again:** rendered from uluops-agent-workflows `1814846f` with udl 0.65.0. They dated from 2026-10-30 (`41658a03`).
   - The three `/workflows:` commands are now labelled LEGACY and name a `/pipelines:` command as the current version. **Setup does not install those pipelines yet**; the workflows still install and are frozen.
 - **Bundled agent-metrics 0.15.0 -> 0.15.1** (the hook setup copies and pins). Its CHANGELOG has the full list. A global `agent-metrics` CLI is not upgraded by setup: run `npm install -g @uluops/agent-metrics@0.15.1`.
+- **`--list` shows the two pipelines setup installs**, and each LEGACY workflow's successor in full. It names a command by its file, which is what you type: `/pipelines:aristotle`, not `aristotle-pipeline`.
+- **The conflict check counts only files that would change.** A first install no longer asks about, or refuses over, files that are identical to the bundled ones or newer than them.
+- **"Run again to update" now prints `npx @uluops/setup@latest`.** Without `@latest`, npx runs a globally installed setup at its old version.
+- The metrics hook notice and the README name everything the hook stores. Session ids, working directory and git branch were missing.
 
 ### Fixed
 
-Both in the bundled agent-metrics:
+- **`--harness codex`, `gemini-cli` or `opencode` failed with a raw `ENOENT` when that harness had never been started.** Setup now creates the config folder. A dry run had reported success.
+- **Dry runs claimed changes they had not made:** `--shell` said the key was added and stored, and `--uninstall` said UluOps had been removed.
+- `--uninstall` says that the API key stays in `~/.uluops/credentials.json`.
+- The summary counts a kept file that setup never installed, so it agrees with the step above it.
+- `package.json` has a `bugs` address; some messages ask you to report a problem.
+
+In the bundled agent-metrics:
 
 - **Some agents were recorded with a start time hours too early**, so `duration_ms` was far too long and `prompt_id` was empty. Runs already recorded are not corrected.
 - **Under Claude Code Remote Control, the hash of every `[target:]` file was lost.**

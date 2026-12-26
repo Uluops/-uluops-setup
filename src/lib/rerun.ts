@@ -13,9 +13,13 @@ export interface RerunScope {
   defsScope: "global" | "local";
 }
 
-/** `npx @uluops/setup --harness <names>` plus the scope flags that reproduce `scope`. */
-export function rerunCommand(harnesses: readonly string[], scope: RerunScope): string {
-  const parts = ["npx @uluops/setup"];
+/**
+ * `npx @uluops/setup --harness <names>` plus the scope flags that reproduce `scope`.
+ * `latest` is for a hint that promises an update: a bare `npx @uluops/setup` runs a global
+ * install when there is one, at whatever version that is.
+ */
+export function rerunCommand(harnesses: readonly string[], scope: RerunScope, latest = false): string {
+  const parts = [`npx @uluops/setup${latest ? "@latest" : ""}`];
   if (harnesses.length > 0) parts.push(`--harness ${harnesses.join(",")}`);
   if (scope.mcpScope === "local") parts.push("--scope local");
   if (scope.defsScope === "local") parts.push("--local-defs");
@@ -28,6 +32,7 @@ export function rerunCommand(harnesses: readonly string[], scope: RerunScope): s
  */
 export function rerunCommandsFor(
   entries: readonly (readonly [string, RerunScope])[],
+  latest = false,
 ): string[] {
   const groups = new Map<string, { names: string[]; scope: RerunScope }>();
   for (const [name, scope] of entries) {
@@ -36,5 +41,5 @@ export function rerunCommandsFor(
     group.names.push(name);
     groups.set(key, group);
   }
-  return [...groups.values()].map((g) => rerunCommand(g.names, g.scope));
+  return [...groups.values()].map((g) => rerunCommand(g.names, g.scope, latest));
 }

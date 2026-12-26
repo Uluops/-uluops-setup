@@ -70,7 +70,8 @@ async function scanCommandDir(dir: string): Promise<CommandEntry[]> {
     const fm = parseFrontmatter(content);
     if (fm["name"]) {
       entries.push({
-        name: fm["name"],
+        // What a user types: Claude Code names a command by its file, not its frontmatter.
+        name: file.slice(0, -".md".length),
         description: fm["description"] ?? "",
         model: fm["model"] ?? "sonnet",
       });
@@ -87,4 +88,9 @@ export async function getAgentCommands(): Promise<CommandEntry[]> {
 /** Get all workflow command entries from the canonical catalog. */
 export async function getWorkflowCommands(): Promise<CommandEntry[]> {
   return scanCommandDir(join(CATALOG_COMMANDS_DIR, "workflows"));
+}
+
+/** Get all pipeline command entries from the canonical catalog. */
+export async function getPipelineCommands(): Promise<CommandEntry[]> {
+  return scanCommandDir(join(CATALOG_COMMANDS_DIR, "pipelines"));
 }

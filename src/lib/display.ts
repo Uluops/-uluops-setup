@@ -1,5 +1,5 @@
 import chalk from "chalk";
-import { getAgentCommands, getWorkflowCommands } from "./asset-catalog.js";
+import { getAgentCommands, getPipelineCommands, getWorkflowCommands } from "./asset-catalog.js";
 import type { PerHarnessResult } from "../commands/per-harness.js";
 import { rerunCommand, rerunCommandsFor, type RerunScope } from "./rerun.js";
 import { localDefsRoot } from "./paths.js";
@@ -167,6 +167,7 @@ export async function printSetupSummary(input: {
   if (!input.dryRun) {
     const rerunCmds = rerunCommandsFor(
       results.map((r) => [r.harnessName, scopeOf(r.harnessName)] as const),
+      true,
     );
     info(
       rerunCmds.length === 1
@@ -250,8 +251,8 @@ function printHarnessLine(r: PerHarnessResult, scope: RerunScope, dryRun: boolea
 
 function renderCounts(r: PerHarnessResult): string {
   const parts: string[] = [];
-  const agents = r.agentsResult?.files.length ?? 0;
-  const commands = r.commandsResult?.files.length ?? 0;
+  const agents = countInstalled(r.agentsResult);
+  const commands = countInstalled(r.commandsResult);
   const skills = r.skillsResult?.files.length ?? 0;
   if (agents > 0) parts.push(`${agents} agents`);
   if (commands > 0) parts.push(`${commands} commands`);
@@ -260,19 +261,28 @@ function renderCounts(r: PerHarnessResult): string {
   return parts.length > 0 ? `(${parts.join(" · ")})` : "";
 }
 
-/** Render the `--list` output: workflows then agents from the asset catalog, descriptions truncated to fit. */
+/** Files in place after the run: `files` is what the manifest records, which omits a kept file setup never installed. */
+function countInstalled(res: { files: string[]; kept?: { file: string }[] } | undefined): number {
+  return new Set([...(res?.files ?? []), ...(res?.kept ?? []).map((k) => k.file)]).size;
+}
+
+/** A description's first sentence, cut at 80 characters: a LEGACY workflow's names its successor. */
+function firstSentence(text: string): string {
+  const s = text.split(/(?<=\.)\s/)[0]!;
+  return s.length > 80 ? s.slice(0, 77) + "..." : s;
+}
+
+/** Render the `--list` output: workflows, pipelines, then agents from the asset catalog. */
 export async function printAgentList(): Promise<void> {
   const workflows = await getWorkflowCommands();
+  const pipelines = await getPipelineCommands();
   const agents = await getAgentCommands();
 
-  if (workflows.length > 0) {
-    info(chalk.bold("WORKFLOWS"));
-    for (const wf of workflows) {
-      const cmd = `/workflows:${wf.name}`;
-      const desc = wf.description.length > 40
-        ? wf.description.slice(0, 37) + "..."
-        : wf.description;
-      info(`  ${chalk.cyan(cmd.padEnd(34))}${desc}`);
+  for (const [kind, entries] of [["workflows", workflows], ["pipelines", pipelines]] as const) {
+    if (entries.length === 0) continue;
+    info(chalk.bold(kind.toUpperCase()));
+    for (const e of entries) {
+      info(`  ${chalk.cyan(`/${kind}:${e.name}`.padEnd(34))}${firstSentence(e.description)}`);
     }
     console.log();
   }

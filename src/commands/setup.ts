@@ -216,7 +216,7 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
         (!existingHarness || existingHarness.partial != null);
       if (needsConflictCheck) {
         try {
-          await checkConflicts(profile, harnessOpts.localDefs);
+          await checkConflicts(profile, harnessOpts.localDefs, opts.replaceNewer);
         } catch (err) {
           if (err instanceof ConflictRejectedError) {
             perHarnessResults.push({

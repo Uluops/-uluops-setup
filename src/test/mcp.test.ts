@@ -69,6 +69,28 @@ describe("installMcp integration", () => {
   });
 });
 
+describe("installMcp for a harness that has never been started", () => {
+  const target = () => join(tmpDir, ".codex", "config.json");
+  const fresh = () =>
+    ({
+      name: "codex",
+      displayName: "Codex",
+      paths: { globalMcpConfig: target() },
+      mcpConfig: { read: readConfig, merge: mergeUluopsMcp, remove: removeUluopsMcp, write: writeConfig },
+    }) as unknown as HarnessProfile;
+
+  it("creates the config folder instead of failing with ENOENT", async () => {
+    await installMcp(fresh(), "ulr_test123", "global", false);
+    expect(JSON.parse(await readFile(target(), "utf-8")).mcpServers["uluops-tracker"]).toBeDefined();
+  });
+
+  it("creates nothing in a dry run, and an uninstall does not create the folder either", async () => {
+    await installMcp(fresh(), "ulr_test123", "global", true);
+    await uninstallMcp(fresh(), target()).catch(() => undefined);
+    await expect(readFile(target(), "utf-8")).rejects.toThrow("ENOENT");
+  });
+});
+
 describe("installMcp pin probe: a 404 fails, a network failure warns", () => {
   const profile = () =>
     ({

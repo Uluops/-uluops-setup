@@ -112,7 +112,7 @@ async function main(): Promise<void> {
     )
     .option(
       "--list",
-      "Show available agents and workflows without installing",
+      "Show available workflows, pipelines and agents without installing",
     )
     .option("--verify", "Check existing installation health")
     .option(

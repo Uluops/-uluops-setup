@@ -44,6 +44,16 @@ describe("shell-profile write confirm follows the one definition", () => {
     expect(modified).toBe(true);
   });
 
+  it("a dry run does not say the key was added or stored", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await configureShell(env, "ulr_k", { shell: true, yes: true, dryRun: true });
+    const out = [...log.mock.calls, ...warned.mock.calls].map((c) => String(c[0])).join("\n");
+    expect(out).toContain("Would add ULUOPS_API_KEY to");
+    expect(out).toContain("would be stored in plaintext");
+    expect(out).not.toMatch(/ULUOPS_API_KEY added|key stored/);
+  });
+
   it("--yes on a TTY: no prompt fires", async () => {
     tty(true);
     await configureShell(env, "ulr_k", { shell: true, yes: true, dryRun: false });
