@@ -51,10 +51,17 @@ function countUnquotedColons(line: string): number {
   const stripped = line
     .replace(/"(?:\\.|[^"\\])*"/g, '""')
     .replace(/'(?:\\.|[^'\\])*'/g, "''");
-  return (stripped.match(/:/g) || []).length;
+  // YAML reads a colon as a mapping separator only before whitespace or the line's end, so a
+  // command name such as `/pipelines:ship` in a description is plain text (2026-12-26).
+  return (stripped.match(/:(?=\s|$)/g) || []).length;
 }
 
 describe("bundled asset frontmatter", () => {
+  it("control: counts the colon that broke Codex, not the one in a command name", () => {
+    expect(countUnquotedColons("description: Use from Codex: using UluOps MCP tools")).toBe(2);
+    expect(countUnquotedColons("description: LEGACY (canonical is /pipelines:ship). Final gate.")).toBe(1);
+  });
+
   /**
    * Regression for the 2026-06-07 Codex startup failure: every user who
    * upgraded to `@uluops/setup` ≤ 0.9.3 received a `~/.codex/skills/

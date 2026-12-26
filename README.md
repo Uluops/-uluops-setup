@@ -170,6 +170,8 @@ npx @uluops/setup [options]
   --no-local-defs      Install definitions into the harness's home directory,
                        moving a harness recorded with --local-defs back (the
                        old project folder is left in place and reported).
+  --replace-newer      Overwrite installed agents and commands even when they
+                       are newer than the bundled ones (kept by default)
   --shell              Write API key export to shell profile
   --with-cli           Install @uluops/cli globally (skip prompt)
   --no-cli             Skip @uluops/cli install (skip prompt)
@@ -312,7 +314,9 @@ Re-running `npx @uluops/setup` is designed to be safe to repeat:
 
 - **A re-run without `--scope` / `--local-defs` / `--no-local-defs` keeps each harness where it was installed** (the scope the manifest recorded for it); a harness not yet in the manifest gets the defaults (global). An explicit `--scope` moves the MCP config — setup then warns that the entries in the old file were left in place.
 - Unchanged files are skipped (content hash comparison)
-- Updated files are overwritten
+- Files older than the bundled version are updated
+- **An installed agent or command newer than the bundled one is kept and named**; `--replace-newer` overwrites it. Setup bundles a snapshot of the definitions, so yours can be ahead. The version compared is the one in the file's last line (`*Generated from … v1.2.3*`), then the definition language version on the same line
+- A file with the same version but different content is replaced and named. If you edit a definition in place, raise that version or your edit is lost. A file without that last line, and Codex skill files, are replaced whenever they differ
 - Definitions no longer shipped are cleaned up
 - Custom agents and non-UluOps MCP servers are left alone, with two known
   edges: a hook whose command *contains* the UluOps ownership marker (e.g. a

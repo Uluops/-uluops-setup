@@ -37,22 +37,27 @@ echo "Synthesizing cross-cutting insights from upstream agent outputs for $ARGUM
 echo "================================================================================="
 ```
 
+The target is the arguments with any `kind=<kind>` argument removed (Agent Invocation says what `kind=` means). Each block below computes it as `$TARGET` on its first line; run the blocks as written.
+
 Verify the target directory exists:
 
 ```bash
-test -d "$ARGUMENTS" && echo "✓ Directory exists: $ARGUMENTS" || echo "ERROR: Directory '$ARGUMENTS' not found"
+TARGET=$(printf '%s\n' "$ARGUMENTS" | sed -E 's/(^|[[:space:]])kind=[^[:space:]]*//g; s/^[[:space:]]+//; s/[[:space:]]+$//')
+test -d "$TARGET" && echo "✓ Directory exists: $TARGET" || echo "ERROR: Directory '$TARGET' not found"
 ```
 
 Enter and confirm location:
 
 ```bash
-cd "$ARGUMENTS" && pwd
+TARGET=$(printf '%s\n' "$ARGUMENTS" | sed -E 's/(^|[[:space:]])kind=[^[:space:]]*//g; s/^[[:space:]]+//; s/[[:space:]]+$//')
+cd "$TARGET" && pwd
 ```
 
 Check path exists:
 
 ```bash
-[ -e "$ARGUMENTS" ] && echo "✓ $ARGUMENTS exists" || echo "Target file or directory does not exist"
+TARGET=$(printf '%s\n' "$ARGUMENTS" | sed -E 's/(^|[[:space:]])kind=[^[:space:]]*//g; s/^[[:space:]]+//; s/[[:space:]]+$//')
+[ -e "$TARGET" ] && echo "✓ $TARGET exists" || echo "Target file or directory does not exist"
 ```
 
 
@@ -67,13 +72,14 @@ Run the Workflow Synthesis agent on the validated target directory:
 **Target:** $ARGUMENTS
 **Run token:** if this command is running as a phase of a workflow or pipeline that is still executing in this same turn and has minted a run token, reuse that token. A token from an earlier, finished run in this conversation is never reused. Otherwise mint one now: generate the nonce with Bash — `openssl rand -hex 3` — and append it: `workflow-synthesis-<nonce>`. Never type the nonce yourself or reuse one you have seen. Check the token matches `^[a-z0-9][a-z0-9-]{2,63}$` before launching; a token that does not match is silently ignored and every row is lost. Remember the token, and the agentId the Agent tool result reports, for the tracker step.
 **Prompt tag line:** Begin the agent prompt with `[agent:workflow-synthesis] [run:<token>]`, in that order. The agent-metrics hook reads both from the agent's first message: the name only from `[agent:]` (omitting it captures the metrics nameless), and the run token only from `[run:]` (omitting it drops the agent from the tracker collection).
+**Stage role:** `support`: this agent works on other agents' findings, not on the target. Send it as `agents[].stage_role`.
 
 
 ---
 
 ## Auto-Fail Conditions
 
-Critical issues that trigger immediate FAIL regardless of score:
+These check the agent's own output or inputs, not the target. When one triggers, the agent corrects its output if the fault is in it; otherwise the run is invalid, and the agent decides `INVALID` with no verdict on the target:
 
 | ID | Condition |
 |----|-----------|
@@ -85,18 +91,21 @@ Critical issues that trigger immediate FAIL regardless of score:
 
 ---
 
-## Decision Thresholds
+## Decision
 
-| Score | Decision | Meaning |
-|-------|----------|---------|
-| **>=75** | ✅ PASS | Validation passed, proceed to next phase |
-| **<75** | ❌ FAIL | Validation failed, fix issues before proceeding |
+The agent's `decision` is the result of this command. Report it as the agent gave it, and never work it out from the score: the agent's own decision criteria select it.
 
-**Note:** Any critical issue triggers FAIL regardless of score.
+| Decision | How to read it |
+|----------|----------------|
+| `INTEGRATED` | Proceed |
+| `FRAGMENTED` | Stop: address the agent's findings, then run again |
+| `INVALID` | No verdict: the run could not support one. It says nothing about the target; fix the cause and run again |
 
 ---
 
 ## Post-Flight Actions
+
+Use the block that matches the decision: On Success for `INTEGRATED`, On Failure for `FRAGMENTED`. For `INVALID`, use neither message: report the decision and the agent's reasons.
 
 ### On Success
 
@@ -147,7 +156,8 @@ mcp__uluops-tracker__save_run
 | Source | Tracker Field | Notes |
 |--------|---------------|-------|
 | `json.result.score` | `agents[].score` | Total score |
-| `json.result.decision` | `agents[].decision` | PASS/FAIL |
+| `100` | `agents[].max_score` | The agent's scoring scale, from its definition; sent with `score`, omitted with it |
+| `json.result.decision` | `agents[].decision` | The agent's own token, unchanged: `INTEGRATED`, `FRAGMENTED`, `INVALID` |
 | `buffer.model` | `validators[].model` | From agent-metrics buffer |
 | `buffer.tokens.input_tokens` | `input_tokens` | Raw input tokens |
 | `buffer.tokens.output_tokens` | `output_tokens` | Output tokens |
@@ -162,6 +172,10 @@ mcp__uluops-tracker__save_run
 | `buffer.duration_ms` | `duration_ms` | Execution duration |
 | `buffer.agent_id` | `agent_id` | Provenance join key to buffer entry + transcript |
 | `buffer.definition_version` | `agents[].definition_version` | The agent's own definition version, captured at spawn; absent when agent-metrics could not name it |
+| `buffer.artifacts` | `agents[].artifacts` | What the agent reviewed, hashed before it started; absent without a `[target:]` tag |
+| `support` | `agents[].stage_role` | This agent's stage role, as rendered under Agent Invocation |
+| `workflow-synthesis@1.1.0` | `writer` | This command's stamp; ops-mcp and ops-sdk append theirs |
+| `buffer.agent_id` | `recommendations[].agent_ref` | The instance that raised each finding |
 | `json.categories[].findings[].issues[]` | `recommendations[]` | Flatten nested structure |
 | `json.analysis.records[]` | `analysis_records[]` | Structured analysis records (v1.4.0) |
 | `json.analysis.system_metrics` | `analysis_summary.system_metrics` | Agent-type-specific metrics |
@@ -170,6 +184,9 @@ mcp__uluops-tracker__save_run
 | `json.analysis.audit_implications[]` | `analysis_summary.audit_implications[]` | Trajectory projections |
 
 **Note:** `json` = agent's JSON OUTPUT, `buffer` = `agent-metrics buffer list --run <token> --agent-name workflow-synthesis -f tracker` — rows are selected by run token, never by time, so it returns this run's rows however late you collect. From what it returns, keep only rows whose `agent_id` matches an agentId reported by an Agent tool result from this invocation, and drop the rest — a reused or colliding token can return another run's rows, and a row you did not launch is never yours. If no row matches your agentId — even when the row count looks right — a `[run:]` or `[agent:]` tag was dropped or mistyped: recover the row with `agent-metrics extract <agentId> -f tracker --agent-name workflow-synthesis`, using the agentId from this invocation's Agent tool result. Only if that result reported no agentId, apply the no-buffer-entry rule below and state the shortfall in your summary. Never widen the query (drop `--run`, add `--since`, list the whole buffer) to find a missing row — it returns other runs' rows. Splice each buffer entry verbatim into `agents[]` — every field carries through as-is and unfiltered, including `duration_ms`, `agent_id` and `definition_version`. Never copy the command's `definition_version` onto an agent. If agent-metrics omitted the agent's `definition_version`, omit it — never type one or read it from the agent file. If the agent has no buffer entry, keep its score and decision with no tokens, `agent_id` or `definition_version`; never invent an `agent_id`.
+**Note:** Each `-f tracker` row carries `artifacts` when its prompt had a `[target:]` tag: splice it as-is, never edit, add to or construct one (an executor's `--role modified` objects are the one addition). An artifact with `hash: null` and a `hashError` is saved as it is. Send no run-level `artifacts`.
+**Note:** Each recommendation's `description` states the cause, the evidence (`file:line` or the quoted text) and the consequence, taken from the agent's report section for that finding, not from its one-line JSON summary. If the agent gave only the summary, use it and invent nothing.
+**Note:** Send each scored agent's `max_score` with its `score`: its scoring scale, never a score cap. Read it from the `N` of its `📊 Score: [X]/N` line, else from `result.max_score` in its JSON output; where its report shows neither, it is `100`, the only scale an ADL agent can declare. An agent that reports no score sends neither. Left out, the tracker stores 100 and records the scale as defaulted.
 **Note:** `analysis_records` and `analysis_summary` are optional (v1.4.0). Omit if agent output has no `analysis` section.
 
 ---

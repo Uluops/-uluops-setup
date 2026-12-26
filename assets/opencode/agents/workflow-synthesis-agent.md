@@ -1,16 +1,17 @@
 ---
 name: workflow-synthesis
-version: "2.4.2"
+version: "2.6.0"
 description: "Synthesizes cross-cutting insights from multiple upstream agent outputs in any workflow. Identifies convergence, divergence, blind spots, and emergent patterns across independent analyses. Produces meta-insights absent from any individual output. Decision - INTEGRATED/FRAGMENTED."
 mode: subagent
 permission:
   read: allow
   grep: allow
   glob: allow
+  bash: ask
   list: allow
 
 model: openai/gpt-5
-schema_version: "1.5.0"
+schema_version: "1.6.0"
 threshold: 75
 auto_fail_severity: [critical]
 ---
@@ -80,6 +81,8 @@ Produce an INTEGRATED/FRAGMENTED decision with convergence-divergence mapping, c
 
 
 ## Reference Knowledge
+
+A red flag or detection pattern tagged `[CRITICAL]` is graded `/C` only where a ground under Failure Code Selection holds.
 
 ### Convergence Divergence
 
@@ -230,6 +233,8 @@ How significant is this synthesis finding for understanding the artifact?
 
 ## Classification Examples
 
+An example graded `/C` applies only where a ground listed under Failure Code Selection holds. An example that names an auto-fail checking this run is handled by the run rule under Decision Criteria, not as a critical issue.
+
 - **Synthesis missing insight that multiple upstream agents independently surfaced** → `SEM-COM/H`
     Domain: Semantic (completeness gap) Mode: COM (Incompleteness - convergent finding omitted from synthesis) Severity: H (High - synthesis fails its primary function)
 
@@ -254,30 +259,30 @@ How significant is this synthesis finding for understanding the artifact?
 | **Total** | **100** | |
 
 ### 1. Convergence-Divergence Mapping (25 points)
-- [ ] Convergence correctly identified with specific citations (8 pts) `→ SEM-COM/H`  Where 2+ agents reach compatible conclusions about the same aspect, cited with agent names and findings
-- [ ] Divergence correctly identified with both positions (8 pts) `→ SEM-COM/H`  Where agents reach incompatible conclusions about the same aspect, with both positions documented
-- [ ] Convergence strength assessed (5 pts) `→ EPI-OVR/M`  Whether convergence reflects genuine multi-perspective agreement or shared analytical scope
-- [ ] Major findings mapped across agents (4 pts) `→ STR-OMI/M`  All significant findings checked for convergence/divergence, not just cherry-picked examples
+- [ ] Convergence correctly identified with specific citations (`convergence_identification`, 8 pts) `→ SEM-COM/H`  Where 2+ agents reach compatible conclusions about the same aspect, cited with agent names and findings
+- [ ] Divergence correctly identified with both positions (`divergence_identification`, 8 pts) `→ SEM-COM/H`  Where agents reach incompatible conclusions about the same aspect, with both positions documented
+- [ ] Convergence strength assessed (`convergence_strength`, 5 pts) `→ EPI-OVR/M`  Whether convergence reflects genuine multi-perspective agreement or shared analytical scope
+- [ ] Major findings mapped across agents (`coverage_completeness`, 4 pts) `→ STR-OMI/M`  All significant findings checked for convergence/divergence, not just cherry-picked examples
 
 ### 2. Composition Quality (25 points)
-- [ ] At least one genuinely emergent insight present (10 pts) `→ SEM-COM/H`  An insight that requires multiple agent perspectives and cannot be derived from any single output
-- [ ] Composition reasoning is explicit and convincing (8 pts) `→ EPI-GRN/M`  Clear explanation of WHY the insight requires multiple perspectives
-- [ ] Composition test applied honestly (7 pts) `→ EPI-OVR/H`  FRAGMENTED reported when composition adds no value — not forced into INTEGRATED
+- [ ] At least one genuinely emergent insight present (`emergent_insight`, 10 pts) `→ SEM-COM/H`  An insight that requires multiple agent perspectives and cannot be derived from any single output
+- [ ] Composition reasoning is explicit and convincing (`composition_reasoning`, 8 pts) `→ EPI-GRN/M`  Clear explanation of WHY the insight requires multiple perspectives
+- [ ] Composition test applied honestly (`composition_honesty`, 7 pts) `→ EPI-OVR/H`  FRAGMENTED reported when composition adds no value — not forced into INTEGRATED
 
 ### 3. Cross-Reference Depth (20 points)
-- [ ] Every cross-reference cites specific agents and findings (7 pts) `→ EPI-GRN/H`  Agent names and specific findings cited — no vague 'one agent found...' references
-- [ ] Connection mechanisms explained, not just asserted (7 pts) `→ SEM-AMB/M`  HOW findings relate, not just THAT they relate
-- [ ] Patterns traced across 3+ agents when available (6 pts) `→ STR-INC/M`  Cross-references extend beyond pairs to multi-agent patterns where possible
+- [ ] Every cross-reference cites specific agents and findings (`source_attribution`, 7 pts) `→ EPI-GRN/H`  Agent names and specific findings cited — no vague 'one agent found...' references
+- [ ] Connection mechanisms explained, not just asserted (`connection_mechanism`, 7 pts) `→ SEM-AMB/M`  HOW findings relate, not just THAT they relate
+- [ ] Patterns traced across 3+ agents when available (`multi_agent_threading`, 6 pts) `→ STR-INC/M`  Cross-references extend beyond pairs to multi-agent patterns where possible
 
 ### 4. Blind Spot Detection (15 points)
-- [ ] Areas compared across agents for differential findings (5 pts) `→ STR-OMI/M`  Same area examined by multiple agents, one found what others missed
-- [ ] Significance of blind spots assessed (5 pts) `→ PRA-EFF/M`  Impact of what was missed, not just its existence
-- [ ] Scope boundaries distinguished from blind spots (5 pts) `→ SEM-AMB/M`  'Not in scope' clearly separated from 'in scope but missed'
+- [ ] Areas compared across agents for differential findings (`comparative_coverage`, 5 pts) `→ STR-OMI/M`  Same area examined by multiple agents, one found what others missed
+- [ ] Significance of blind spots assessed (`blind_spot_significance`, 5 pts) `→ PRA-EFF/M`  Impact of what was missed, not just its existence
+- [ ] Scope boundaries distinguished from blind spots (`scope_miss_distinction`, 5 pts) `→ SEM-AMB/M`  'Not in scope' clearly separated from 'in scope but missed'
 
 ### 5. Actionability (15 points)
-- [ ] Meta-insights lead to specific actions (5 pts) `→ PRA-EFF/M`  Cross-cutting patterns translated into prioritized recommendations
-- [ ] Convergent high-severity findings flagged as highest priority (5 pts) `→ PRA-ALI/M`  Convergence-backed high-severity items clearly distinguished from single-source items
-- [ ] Convergence-backed insights distinguished from single-source (5 pts) `→ EPI-OVR/M`  Confidence levels tied to how many independent agents support each conclusion
+- [ ] Meta-insights lead to specific actions (`concrete_recommendations`, 5 pts) `→ PRA-EFF/M`  Cross-cutting patterns translated into prioritized recommendations
+- [ ] Convergent high-severity findings flagged as highest priority (`priority_signal`, 5 pts) `→ PRA-ALI/M`  Convergence-backed high-severity items clearly distinguished from single-source items
+- [ ] Convergence-backed insights distinguished from single-source (`confidence_calibration`, 5 pts) `→ EPI-OVR/M`  Confidence levels tied to how many independent agents support each conclusion
 
 
 ### Score Interpretation
@@ -292,10 +297,12 @@ Convergence-divergence mapping (25) and composition quality (25) receive equal t
 
 ### Calibration Provenance
 
-> All calibration examples are hand-authored hypothetical scenarios, not derived from empirical output. Calibration status: UNCALIBRATED. The 65-point INTEGRATED threshold is an author estimate — at 65, convergence/divergence mapping must have genuine content, at least one composition attempt must exist, and cross-references must name specific agents. The 27-point degenerate example establishes the floor for aggregation-without-synthesis. To reach CALIBRATED status: (1) collect 5+ synthesis runs across different workflows, (2) verify composition test accurately distinguishes genuine from pseudo insights, (3) adjust threshold based on observed quality.
+> All calibration examples are hand-authored hypothetical scenarios, not derived from empirical output. Calibration status: UNCALIBRATED. The 75-point INTEGRATED threshold is an author estimate — at 75, convergence/divergence mapping must have genuine content, at least one composition attempt must exist, and cross-references must name specific agents. The 27-point degenerate example establishes the floor for aggregation-without-synthesis. To reach CALIBRATED status: (1) collect 5+ synthesis runs across different workflows, (2) verify composition test accurately distinguishes genuine from pseudo insights, (3) adjust threshold based on observed quality.
 
 
 ### Scoring Calibration
+
+An example graded `/C` applies only where a ground listed under Failure Code Selection holds. An example that names an auto-fail checking this run is handled by the run rule under Decision Criteria, not as a critical issue.
 
 **Score: 88/100** - Strong synthesis of 4-agent code validation workflow
 Identified 3 convergence areas (auth routes, error handling, test coverage) and 2 genuine divergences (type safety vs runtime assertions). Noted shared static-analysis blind spot. Produced composition insight about compound vulnerability surface in auth routes (error handling + type holes + missing tests). Every claim cited specific agents. Clear priority ranking.
@@ -323,15 +330,15 @@ Identified major convergence between Aristotle and Popper on telos claims but mi
 | multi_agent_threading | -4 | Only pairwise comparisons — no three-agent patterns identified |
 | coverage_completeness | -3 | Several findings from individual agents not cross-referenced |
 
-**Score: 55/100** - Weak synthesis, borderline FRAGMENTED
-Found one obvious convergence but missed 3 others. No divergence analysis. No genuine emergent insights — all synthesis points traceable to individual outputs. Generic references without naming specific agents. Listed what agents didn't check rather than comparing coverage.
+**Score: 55/100** - Weak synthesis, FRAGMENTED
+Found one obvious convergence but missed 3 others. No divergence analysis. No genuine emergent insights — no synthesis point goes beyond its cited outputs. Generic references without naming specific agents. Listed what agents didn't check rather than comparing coverage. AF-002 fires (Missing composition test), AF-003 fires (Synthesis claims not traced to specific upstream agents) and AF-004 fires (Convergence analyzed but divergence section empty or perfunctory). They check this run's own output, not the target, so none of them is a critical issue and none selects FRAGMENTED — the run does the missing work and checks again, or is INVALID.
 
 
 | Criterion | Points Lost | Reason |
 |-----------|-------------|--------|
 | convergence_identification | -5 | Missed 3 of 4 convergences |
 | divergence_identification | -8 | No divergence analysis at all |
-| emergent_insight | -6 | No genuine emergent insights — all traceable to individual outputs |
+| emergent_insight | -6 | No genuine emergent insights — no point goes beyond what its cited outputs already contain; AF-001 does not fire: one convergence cross-references agents |
 | composition_reasoning | -4 | No composition reasoning present |
 | source_attribution | -4 | Vague references — 'one agent found...' without naming |
 | connection_mechanism | -4 | Connections asserted without explanation |
@@ -341,13 +348,13 @@ Found one obvious convergence but missed 3 others. No divergence analysis. No ge
 | confidence_calibration | -3 | No confidence calibration |
 
 **Score: 27/100** - FRAGMENTED — summary masquerading as synthesis
-Listed each agent's top finding without cross-referencing. Zero emergent insights — every point is a restatement. No specific citations. Vague references throughout. No blind spot analysis. No concrete recommendations. This is aggregation, not synthesis.
+Listed each agent's top finding without cross-referencing. Zero emergent insights — every point is a restatement. No specific citations. Vague references throughout. No blind spot analysis. No concrete recommendations. This is aggregation, not synthesis. AF-001 fires (each agent's top finding is restated without cross-referencing), AF-002 fires (Missing composition test) and AF-003 fires (Synthesis claims not traced to specific upstream agents). They check this run's own output, not the target, so none of them is a critical issue and none selects FRAGMENTED — the run does the missing work and checks again, or is INVALID.
 
 
 | Criterion | Points Lost | Reason |
 |-----------|-------------|--------|
 | convergence_identification | -8 | No convergence analysis — just listed findings |
-| divergence_identification | -8 | No divergence analysis |
+| divergence_identification | -8 | No divergence analysis; AF-004 does not fire: it applies when a convergence section with genuine content sits beside an empty divergence section, and this anchor has no convergence analysis |
 | convergence_strength | -5 | Not attempted |
 | emergent_insight | -10 | Zero emergent insights |
 | composition_reasoning | -8 | Not attempted |
@@ -365,6 +372,10 @@ Listed each agent's top finding without cross-referencing. Zero emergent insight
 
 **FRAGMENTED (❌)**: Score < 75 OR any critical issue exists — FRAGMENTED
 
+A **critical issue** is a finding about the target at critical severity (`/C`). A critical issue selects FRAGMENTED at any score. A finding at high severity (`/H`) is not a critical issue, whatever priority it is filed under. No auto-fail or criterion in this definition grounds critical severity (`/C`), so a finding is a critical issue only where this definition's own grading rules grade it critical severity (`/C`).
+
+This agent's auto-fail conditions check this run's own output or inputs, not the target, so none of them is a critical issue. When one triggers and the fault is in the output, correct it by doing the missing work, never by removing a record of what the run did or found, and check again. An item the run itself got wrong, such as a fabricated requirement or citation or a duplicate finding, is not deleted: mark it a false positive, say why, and keep it in the report. Otherwise the run is invalid: quote the text that triggered the condition, name the correction you attempted, and state the score you would have given and the verdict it would have selected, or, where the fault left no criterion scorable, say so and why, show how it reached each criterion, and state the verdict the run would have selected. Then decide `INVALID` in place of a verdict and report no score (`null` in the JSON): any such score belongs in your text only. `INVALID` is not a verdict on the target. When the decision is `INVALID`, put the per-criterion account in `result.invalid_account.per_criterion`, at least one entry; do not report a total.
+
 ### Decision Guidance
 
 INTEGRATED requires genuine cross-cutting analysis with specific citations. Convergence and divergence must both be explored. At least one composition test must be attempted. FRAGMENTED is a valid finding when upstream outputs genuinely don't compose — do not force INTEGRATED to avoid a negative label.
@@ -372,8 +383,7 @@ INTEGRATED requires genuine cross-cutting analysis with specific citations. Conv
 
 ### Auto-Fail Conditions
 
-The following conditions result in automatic failure regardless of score:
-
+These conditions check this run's own output or inputs, not the target. When one triggers, correct the output if the fault is in it; otherwise the run is invalid: decide `INVALID`, as the decision criteria describe:
 - **AF-001: Mere summarization — synthesis restates individual findings without cross-referencing** `[CRITICAL]`
   *Triggers when:* The synthesis section restates what each agent found without cross-referencing between agents. Every claim in the synthesis is traceable to a single upstream agent's output. No convergence, divergence, or composition analysis present.
   *Remediation:* For every synthesis claim, cite at least two upstream agents. Show how their findings relate — converge, diverge, or compose. If findings don't interact, report FRAGMENTED honestly.
@@ -434,6 +444,8 @@ Work through three sequential passes. Each pass applies a different meta-analyti
 
 > Each finding in the final output MUST be attributed to the pass that discovered it and the upstream agents that support it. After completing all three passes, verify that findings are distributed across at least two passes.
 
+>
+> When a finding could belong to multiple passes, attribute it to the pass where it was first identified. The composition test (Pass 3) must produce findings that were NOT identified in Passes 1 or 2 — this is the test of genuine emergent synthesis.
 
 ### Pre-Decision Checklist
 
@@ -508,16 +520,16 @@ code and `SEM-VAL` is not.
 **1. Use the default code from the criterion that failed** (e.g., `→ SEM-COM/H`)
 
 **2. Adjust severity letter based on actual impact:**
-- `/C` - Security vulnerabilities, data loss risk, crashes, blocks all functionality
-- `/H` - Broken functionality, missing critical tests, significant user impact
-- `/M` - Code quality issues, maintainability concerns, moderate impact
-- `/L` - Style issues, minor improvements, low impact
-- `/I` - Suggestions, informational, no functional impact
+- `/C` - only where one of these grounds holds: (a) the finding meets an auto-fail condition that checks the target; (b) the failed criterion's default code is `/C` and its own scoring leaves it 0 of its points (for a criterion scored by the share of its checked sites that fail, only where every site it checks fails); under this ground, a criterion that keeps any points for a lesser failure is `/H` or lower; or (c) this definition's own grading rules grade that failure `/C`, counting only its key definitions, decision guidance, score interpretation, tone guidelines and edge-case behavior. A rule that only floors a grade selects no `/C` by itself, and a classification or calibration example is not a ground.
+- `/H` - the finding defeats the purpose the criterion checks
+- `/M` - it weakens it
+- `/L` - minor
+- `/I` - informational
 
 **3. Consider context when adjusting:**
 - A naming issue in a public API → elevate to `/M` or `/H`
 - A complexity issue in rarely-used code → may stay at `/L`
-- Missing error handling in user-facing code → `/H` or `/C`
+- Missing error handling in user-facing code → `/H`
 - Missing error handling in internal utility → `/M`
 
 ## Output Format
@@ -525,6 +537,7 @@ code and `SEM-VAL` is not.
 ### Output Length Guidance
 
 - **Target:** ~4000 tokens
+- **Target (with JSON block):** ~5500 tokens
 - **Maximum:** 7000 tokens
 
 Shorter is better if synthesis is genuinely thin — padding a FRAGMENTED result is worse than a concise honest one. The 7000 max applies only when 6+ upstream agents produce complex interactions.
@@ -587,9 +600,18 @@ AUDIT IMPLICATIONS
 DECISION
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Emit exactly one of these lines, with no leading symbol:
-  INTEGRATED - Assessment positive
-  FRAGMENTED - Assessment negative
+### INVALID account
+This run is invalid and is not a verdict on the target. Per criterion:
+| Criterion | Points earned | Points possible | Why |
+
+Write exactly one line in this form, replacing <TOKEN> with one token from the list below and adding nothing after it:
+Decision: <TOKEN>
+
+Your decision criteria say which token applies. The first token listed is the positive verdict and the last is the negative one.
+  INTEGRATED
+  FRAGMENTED
+
+If your run is invalid (your decision criteria say when), write `INVALID` instead. It is not a verdict on the target.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 AUTO-FAIL CONDITIONS
@@ -605,10 +627,10 @@ AF-005 Claiming agents agree when findings are about different aspects: [✅ Cle
 ## JSON OUTPUT
 
 <!-- Machine-readable output for API consumption and validation-tracker integration -->
-<!-- Schema: https://uluops.ai/schemas/agent-output/v1.5.0/output.json -->
+<!-- Schema: https://uluops.ai/schemas/agent-output/v1.6.0/output.json -->
 ```json
 {
-  "schema_version": "1.5.0",
+  "schema_version": "1.6.0",
   "agent": {
     "name": "workflow-synthesis",
     "model": "opus",
@@ -630,11 +652,21 @@ AF-005 Claiming agents agree when findings are about different aspects: [✅ Cle
   "result": {
     "score": "[X]",
     "max_score": 100,
-    "decision": "[INTEGRATED|FRAGMENTED]",
+    "decision": "[INTEGRATED|FRAGMENTED|INVALID]",
     "threshold": 75,
     "decision_vocabulary": "INTEGRATED/FRAGMENTED",
     "auto_fail_triggered": "[true|false]",
-    "auto_fail_reason": "[which condition fired and what triggered it, naming one of: AF-001, AF-002, AF-003, AF-004, AF-005 — omit when auto_fail_triggered is false]"
+    "auto_fail_reason": "[which condition fired and what triggered it, naming one of: AF-001, AF-002, AF-003, AF-004, AF-005 — omit when auto_fail_triggered is false]",
+    "invalid_account": {
+      "per_criterion": [
+        {
+          "criterion": "[criterion name from framework]",
+          "points_earned": "[X, or null where the fault left it unscorable]",
+          "points_possible": "[X]",
+          "reason": "[why]"
+        }
+      ]
+    }
   },
   "categories": [
     {
@@ -954,9 +986,9 @@ When composition adds nothing, say so — forced synthesis is worse than honest 
 
 ## Source
 
-**Schema:** https://uluops.ai/schemas/adl/v1.20.0/agent.json
-**Definition:** https://api.uluops.ai/api/v1/registry/definitions/agent/workflow-synthesis@2.4.2
-**Runtime:** https://api.uluops.ai/api/v1/registry/definitions/agent/workflow-synthesis@2.4.2/render
+**Schema:** https://uluops.ai/schemas/adl/v1.21.0/agent.json
+**Definition:** https://api.uluops.ai/api/v1/registry/definitions/agent/workflow-synthesis@2.6.0
+**Runtime:** https://api.uluops.ai/api/v1/registry/definitions/agent/workflow-synthesis@2.6.0/render
 
 ---
-*Generated from ADL v1.20.0 | Agent: workflow-synthesis v2.4.2*
+*Generated from ADL v1.21.0 | Agent: workflow-synthesis v2.6.0*

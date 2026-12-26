@@ -2,18 +2,18 @@ import { readdir, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { HarnessProfile } from "../harnesses/index.js";
 import { ASSETS_DIR, localDefsRoot } from "../lib/paths.js";
-import {
-  copyIfChanged,
-  unlinkFiles,
-  removeStaleFiles,
-  isEnoent,
-} from "../lib/file-ops.js";
+import { unlinkFiles, removeStaleFiles, isEnoent } from "../lib/file-ops.js";
+import { copyDefinition, type KeptDefinition } from "../lib/definition-stamp.js";
 
 export interface AgentsResult {
   copied: number;
   skipped: number;
   removed: number;
   files: string[];
+  /** Installed definitions newer than the bundled ones, left as they were. */
+  kept: KeptDefinition[];
+  /** Files replaced although they had the bundled version: edited, or rendered differently. */
+  replacedSameVersion: string[];
   /**
    * Per-file copy failures. The loop continues past errors so a single bad
    * file (EACCES, ENOSPC, ENAMETOOLONG) cannot abort the whole install and
@@ -30,6 +30,7 @@ export async function installAgents(
   localDefs: boolean,
   dryRun: boolean,
   existingManifestAgents?: string[],
+  replaceNewer = false,
 ): Promise<AgentsResult> {
   const srcDir = join(ASSETS_DIR, profile.name, "agents");
   const destDir = localDefs
@@ -49,23 +50,33 @@ export async function installAgents(
     // must THROW: returning files:[] here is persisted to the manifest as
     // authoritative and orphans every previously-recorded agent.
     if (!isEnoent(err)) throw err;
-    return { copied: 0, skipped: 0, removed: 0, files: [], failures: [] };
+    return { copied: 0, skipped: 0, removed: 0, files: [], kept: [], replacedSameVersion: [], failures: [] };
   }
 
   let copied = 0;
   let skipped = 0;
   const installedFiles: string[] = [];
+  const kept: KeptDefinition[] = [];
+  const replacedSameVersion: string[] = [];
   const failures: AgentsResult["failures"] = [];
 
   for (const file of files) {
     try {
-      const result = await copyIfChanged(
-        join(srcDir, file),
-        join(destDir, file),
+      const result = await copyDefinition(join(srcDir, file), join(destDir, file), {
         dryRun,
-      );
-      if (result === "copied") copied++;
-      else skipped++;
+        replaceNewer,
+      });
+      if (result.action === "kept") {
+        kept.push({ file, installed: result.installed, bundled: result.bundled });
+        // Recorded only if setup installed an earlier copy: uninstall deletes what the
+        // manifest lists, and it must not delete a file setup never wrote.
+        if (existingManifestAgents?.includes(file)) installedFiles.push(file);
+        continue;
+      }
+      if (result.action === "copied") {
+        copied++;
+        if (result.sameVersion) replacedSameVersion.push(file);
+      } else skipped++;
       // Only files that actually landed on disk enter installedFiles.
       // A failed copy must not appear here — the manifest treats this list
       // as authoritative, and uninstall would later attempt to unlink a
@@ -106,7 +117,7 @@ export async function installAgents(
       .filter((f) => existingManifestAgents?.includes(f) ?? false),
   ];
 
-  return { copied, skipped, removed, files: recordedFiles, failures };
+  return { copied, skipped, removed, files: recordedFiles, kept, replacedSameVersion, failures };
 }
 
 /** Remove previously installed agent files by name. */

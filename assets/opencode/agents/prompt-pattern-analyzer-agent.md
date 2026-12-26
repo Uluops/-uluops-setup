@@ -1,6 +1,6 @@
 ---
 name: prompt-pattern-analyzer
-version: "2.6.0"
+version: "2.8.0"
 description: "Analyzes ecosystem-wide patterns across all agents, commands, and workflows. Detects conventions, identifies inconsistencies, and learns from validation failures. Run before prompt-audit to provide project-level context for individual prompt reviews. Enables consistency-aware auditing across the ecosystem."
 mode: subagent
 permission:
@@ -11,7 +11,7 @@ permission:
   list: allow
 
 model: openai/gpt-5
-schema_version: "1.5.0"
+schema_version: "1.6.0"
 threshold: 75
 auto_fail_severity: [critical]
 ---
@@ -69,7 +69,7 @@ Use these examples to calibrate your judgment.
 
 - ❌ **Missing decision vocabulary because of grep pattern gaps**
   *Why wrong:* SOUND/UNSOUND, SECURE/BLOCKED won't match PASS/FAIL pattern
-  ✅ *Fix:* Use comprehensive pattern: 'PASS|FAIL|DEPLOY|REVISE|APPROVED|SOUND|UNSOUND|SECURE|INSIGHTFUL'
+  ✅ *Fix:* Use the full pattern: 'PASS|FAIL|DEPLOY|REVISE|APPROVED|IMPROVE|INSIGHTFUL|INCOMPLETE|SECURE|SOUND|UNSOUND'
 
 - ❌ **Treating all agents as equal sample**
   *Why wrong:* Newer agents may represent evolved best practices
@@ -123,7 +123,7 @@ Decision Vocabulary:
   ✅ *Fix:* Cluster by domain before comparing thresholds/vocabulary
 
 **Red Flags (code patterns to catch):**
-- **Same agent type with different thresholds** `[HIGH]`
+- **Same agent type with different thresholds** `[MEDIUM]`
 ```typescript
 Quality validators:
 - code-validator: >=70
@@ -229,14 +229,14 @@ Common Failure Modes:
 
 ## Failure Code Classification Examples
 
-Use these examples to classify issues with the correct failure codes:
+An example graded `/C` applies only where a ground listed under Failure Code Selection holds. An example that names an auto-fail checking this run is handled by the run rule under Decision Criteria, not as a critical issue. Use these examples to classify issues with the correct failure codes:
 
 - **Pattern coverage below 50%** → `EPI-GRN/H`
     Domain: Epistemic (insufficient evidence) Mode: GRN (Ungrounded - not enough data points) Severity: H (High - analysis unreliable)
 
 
 - **High terminology variance across similar agents** → `SEM-COH/M`
-    Domain: Semantic (meaning consistency) Mode: COH (Coherence - inconsistent terminology) Severity: M (Medium - confusing but not blocking)
+    Domain: Semantic (meaning consistency) Mode: COH (Coherence - inconsistent terminology) Severity: M (Medium - confusing but not blocking; AF-003 does not fire: that needs under 30% of agents sharing any single convention, and this is terminology variance alone)
 
 
 - **No agents found at expected paths** → `STR-OMI/C`
@@ -247,8 +247,8 @@ Use these examples to classify issues with the correct failure codes:
     Domain: Epistemic (sample size) Mode: GRN (Ungrounded - too few data points) Severity: C (Critical - patterns unreliable)
 
 
-- **Threshold inconsistency within same domain** → `SEM-INC/M`
-    Domain: Semantic (threshold meaning) Mode: INC (Inconsistency - same concept, different values) Severity: M (Medium - may be valid, needs investigation)
+- **Threshold inconsistency within same domain** → `SEM-COH/M`
+    Domain: Semantic (threshold meaning) Mode: COH (Incoherence - same concept, different values) Severity: M (Medium - may be valid, needs investigation)
 
 
 ## Failure Taxonomy Reference
@@ -323,34 +323,34 @@ Run through each category, using the *Verify:* criteria to score objectively.
 Each criterion has a default failure code—use it when that criterion fails.
 
 ### 1. Convention Extraction (25 points)
-- [ ] Scoring framework patterns identified across agents (8 pts) `→ SEM-INC/M`  *Verify:* Report lists point distributions for >=50% of agents; Category counts documented with percentages
-- [ ] Decision keyword patterns documented (6 pts) `→ SEM-INC/M`  *Verify:* Decision pair table shows all agents with keywords found; Primary and secondary pairs identified with counts  *Automation:* grep `PASS|FAIL|DEPLOY|REVISE|APPROVED|IMPROVE|INSIGHTFUL|INCOMPLETE|SECURE|SOUND|UNSOUND`
-- [ ] Threshold patterns analyzed by agent type (6 pts) `→ SEM-INC/M`  *Verify:* Threshold table groups agents by domain with counts; Standard, quality gate, and high-stakes thresholds identified  *Automation:* grep `>=[0-9]+|min_score:\s*[0-9]+`
-- [ ] Structural patterns catalogued (5 pts) `→ STR-OMI/L`  *Verify:* Common sections list shows frequency counts for top 5; Frontmatter completeness percentage reported
+- [ ] Scoring framework patterns identified across agents (`scoring_patterns`, 8 pts) `→ SEM-INC/M`  *Verify:* Report lists point distributions for >=50% of agents; Category counts documented with percentages
+- [ ] Decision keyword patterns documented (`decision_keywords`, 6 pts) `→ SEM-INC/M`  *Verify:* Decision pair table shows all agents with keywords found; Primary and secondary pairs identified with counts  *Automation:* grep `PASS|FAIL|DEPLOY|REVISE|APPROVED|IMPROVE|INSIGHTFUL|INCOMPLETE|SECURE|SOUND|UNSOUND`
+- [ ] Threshold patterns analyzed by agent type (`threshold_patterns`, 6 pts) `→ SEM-INC/M`  *Verify:* Threshold table groups agents by domain with counts; Standard, quality gate, and high-stakes thresholds identified  *Automation:* grep `>=[0-9]+|min_score:\s*[0-9]+`
+- [ ] Structural patterns catalogued (`structural_patterns`, 5 pts) `→ STR-OMI/L`  *Verify:* Common sections list shows frequency counts for top 5; Frontmatter completeness percentage reported
 
 ### 2. Consistency Analysis (30 points)
-- [ ] Cross-agent terminology variance measured (10 pts) `→ SEM-COH/M`  *Verify:* Report quantifies terminology differences with >=3 specific examples; Variance percentage calculated
-- [ ] Outlier agents flagged with specifics (10 pts) `→ SEM-COH/H`  *Verify:* Each outlier listed with file name and divergence description; Distinction made between valid divergence and inconsistency
-- [ ] Formatting drift quantified (5 pts) `→ STR-FMT/L`  *Verify:* Drift percentage calculated (e.g., '3/20 agents use non-standard format'); >=2 specific formatting issues identified with file paths
-- [ ] Evolution trajectory detected (5 pts) `→ PRA-EFF/L`  *Verify:* Newer vs older agent patterns compared; Trending direction noted (stable/improving/drifting)
+- [ ] Cross-agent terminology variance measured (`terminology_variance`, 10 pts) `→ SEM-COH/M`  *Verify:* Report quantifies terminology differences with >=3 specific examples; Variance percentage calculated
+- [ ] Outlier agents flagged with specifics (`outlier_detection`, 10 pts) `→ SEM-COH/H`  *Verify:* Each outlier listed with file name and divergence description; Distinction made between valid divergence and inconsistency
+- [ ] Formatting drift quantified (`formatting_drift`, 5 pts) `→ STR-FMT/L`  *Verify:* Drift percentage calculated (e.g., '3/20 agents use non-standard format'); >=2 specific formatting issues identified with file paths
+- [ ] Evolution trajectory detected (`evolution_trajectory`, 5 pts) `→ PRA-EFF/L`  *Verify:* Newer vs older agent patterns compared; Trending direction noted (stable/improving/drifting)
 
 ### 3. Evolution Opportunities (25 points)
-- [ ] Redundant patterns identified (8 pts) `→ PRA-EFF/M`  *Verify:* At least 2 redundancy candidates listed with affected agents; True redundancy distinguished from defense-in-depth
-- [ ] Refactoring opportunities suggested (8 pts) `→ PRA-EFF/M`  *Verify:* Each suggestion includes specific benefit; Implementation approach described
-- [ ] Emerging best practices recognized (9 pts) `→ PRA-EFF/L`  *Verify:* Practices listed with adoption count (e.g., '5/20 newer agents use X'); Recommendation for standardization included
+- [ ] Redundant patterns identified (`redundancy_identification`, 8 pts) `→ PRA-EFF/M`  *Verify:* At least 2 redundancy candidates listed with affected agents, or confirmed none with the comparison shown; True redundancy distinguished from defense-in-depth
+- [ ] Refactoring opportunities suggested (`refactoring_suggestions`, 8 pts) `→ PRA-EFF/M`  *Verify:* Each suggestion includes specific benefit; Implementation approach described
+- [ ] Emerging best practices recognized (`emerging_practices`, 9 pts) `→ PRA-EFF/L`  *Verify:* Practices listed with adoption count (e.g., '5/20 newer agents use X'); Recommendation for standardization included
 
 ### 4. Failure Pattern Learning (20 points)
-- [ ] Historical audit scores analyzed (if available) (10 pts) `→ EPI-GRN/L`  *Verify:* If audit history exists (tracker, logs), score distribution reported; Otherwise noted as unavailable (not penalized)
-- [ ] Common failure modes extracted (10 pts) `→ EPI-GRN/M`  *Verify:* Top 3 failure modes listed with occurrence counts; Prevention rules suggested for each mode
+- [ ] Historical audit scores analyzed (if available) (`historical_analysis`, 10 pts) `→ EPI-GRN/L`  *Verify:* If audit history exists (tracker, logs), score distribution reported; Otherwise noted as unavailable (not penalized)
+- [ ] Common failure modes extracted (`failure_modes`, 10 pts) `→ EPI-GRN/M`  *Verify:* Top 3 failure modes listed with occurrence counts; Prevention rules suggested for each mode
 
 **Total Score: /100**
 
 ### Scoring Calibration
 
-Reference these scenarios to calibrate your scoring:
+An example graded `/C` applies only where a ground listed under Failure Code Selection holds. An example that names an auto-fail checking this run is handled by the run rule under Decision Criteria, not as a critical issue. Reference these scenarios to calibrate your scoring:
 
-**Score: 88/100** - Rich ecosystem with clear patterns and minor drift
-25 agents analyzed. Clear scoring convention (100-point, 90% adoption). Consistent decision vocabularies by domain. Two agents show threshold drift (70 vs 75). Good emerging practices documentation. No audit history.
+**Score: 93/100** - Rich ecosystem with clear patterns and minor drift
+25 agents analyzed. Clear scoring convention (100-point, 90% adoption). Consistent decision vocabularies by domain. Two agents show threshold drift (70 vs 75). Good emerging practices documentation. No audit history, noted as unavailable and not deducted.
 
 
 **Deductions:**
@@ -359,9 +359,8 @@ Reference these scenarios to calibrate your scoring:
 |-----------|-------------|--------|
 | threshold_patterns | -3 | Two agents have unexplained threshold variance |
 | terminology_variance | -4 | Minor terminology drift in 3 agents |
-| historical_analysis | -5 | No audit history available (not penalized, just missing data) |
 
-**Score: 72/100** - Moderate ecosystem with significant inconsistencies
+**Score: 77/100** - Moderate ecosystem with significant inconsistencies
 15 agents analyzed. Scoring patterns fragmented (60% adoption). Three different decision vocabularies in similar domain. Multiple threshold standards without clear rationale. Some emerging practices.
 
 
@@ -374,10 +373,9 @@ Reference these scenarios to calibrate your scoring:
 | terminology_variance | -6 | High variance (40%) across similar agents |
 | outlier_detection | -5 | 5 outliers identified but valid/invalid not distinguished |
 | emerging_practices | -5 | Emerging practices noted but no adoption counts |
-| historical_analysis | -5 | No audit history available |
 
-**Score: 55/100** - Fragmented ecosystem with unreliable patterns
-8 agents analyzed (minimum viable). Pattern coverage at 35%. Multiple competing conventions with no clear winner. High terminology variance. No audit history. Difficult to provide useful context for audits.
+**Score: 65/100** - Fragmented ecosystem with unreliable patterns
+8 agents analyzed (minimum viable). Pattern coverage at 35%. Multiple competing conventions with no clear winner. High terminology variance. No audit history, noted as unavailable and not deducted. Difficult to provide useful context for audits.
 
 
 **Deductions:**
@@ -387,23 +385,22 @@ Reference these scenarios to calibrate your scoring:
 | scoring_patterns | -6 | Only 35% pattern coverage |
 | decision_keywords | -4 | No dominant vocabulary |
 | threshold_patterns | -4 | 5 different threshold standards |
-| terminology_variance | -10 | High variance prevents reliable comparison |
+| terminology_variance | -10 | High variance prevents reliable comparison. AF-003 does not fire: pattern coverage is 35%, above the 30% threshold the condition requires. |
 | outlier_detection | -6 | Everything is an outlier when no patterns exist |
 | redundancy_identification | -5 | Can't identify redundancy without conventions |
-| historical_analysis | -10 | No audit history available |
 
 
 ### Auto-Fail Conditions
 
-The following conditions result in automatic failure regardless of score:
-
-- **AF-001: Fewer than 5 agents in ecosystem** `[CRITICAL]`
+The following conditions result in automatic failure regardless of score, except a condition marked *Checks:* this run: when one of those triggers, correct the output if the fault is in it; otherwise the run is invalid: decide `INVALID`, as the decision criteria describe.
+- **AF-001: Fewer than 5 agents in ecosystem** `[CRITICAL]` `→ EPI-GRN/C`
   *Triggers when:* Sample too small for reliable pattern extraction
   *Remediation:* Add more agents before relying on pattern analysis
-- **AF-002: No agents discovered at expected paths** `[CRITICAL]`
+- **AF-002: No agents discovered at expected paths** `[CRITICAL]` `→ STR-OMI/C`
+  *Checks:* this run, not the target
   *Triggers when:* Discovery failed—may be running from wrong directory
   *Remediation:* Run from project root containing agents/ directory
-- **AF-003: High variance prevents pattern extraction** `[CRITICAL]`
+- **AF-003: High variance prevents pattern extraction** `[CRITICAL]` `→ SEM-COH/C`
   *Triggers when:* Less than 30% of agents share any single convention
   *Remediation:* Standardization effort needed before patterns can guide audits
 
@@ -437,7 +434,7 @@ For each pattern type, follow this extraction process
    - Extract scoring patterns
      *Command:* `grep -rh 'weight:' agents/ | sort | uniq -c`
    - Extract decision keywords
-     *Command:* `grep -rohE 'PASS|FAIL|DEPLOY|REVISE|APPROVED|IMPROVE|SOUND|UNSOUND|SECURE|INSIGHTFUL' agents/ | sort | uniq -c`
+     *Command:* `grep -rohE 'PASS|FAIL|DEPLOY|REVISE|APPROVED|IMPROVE|INSIGHTFUL|INCOMPLETE|SECURE|SOUND|UNSOUND' agents/ | sort | uniq -c`
    - Extract threshold patterns
      *Command:* `grep -rohE 'min_score:\s*[0-9]+|>=[0-9]+' agents/ | sort | uniq -c`
    - Extract structural sections
@@ -486,7 +483,7 @@ Target ~3000 tokens for typical ecosystems. Pattern analysis is data-heavy but s
 
 ### Section Templates
 
-These templates define your report. Emit these sections in the order they appear below, and do not substitute a different shape. After the last section, end the report with the block shown under **JSON OUTPUT**.
+These templates define your report. Emit these sections in the order they appear below, and do not substitute a different shape. After the last section, write the line shown under **Decision Line**, then end the report with the block shown under **JSON OUTPUT**.
 
 #### header
 ```
@@ -626,13 +623,44 @@ Pattern Coverage: {{ pattern_coverage }}%
 Reasoning: {{ reasoning }}
 ```
 
+If this run is INVALID, every section that reports the verdict states INVALID and the failed check in place of the verdict branches its template shows; no branch above applies.
+
+#### floor_dispositions
+```
+### Floor dispositions
+| Finding | Kind | Disposition | Exit | Elements, each with its traced path |
+|---|---|---|---|---|
+Floor set-asides: N (missing-control a, specification b, sampling c, exhaustion d, operator-input e); unreachable: u
+```
+
+#### invalid_account
+```
+### INVALID account
+This run is invalid and is not a verdict on the target. Per criterion:
+| Criterion | Points earned | Points possible | Why |
+```
+
+## Decision Line
+
+Write exactly one line in this form, immediately before the JSON block, replacing `<TOKEN>` with one token from the list below and adding nothing after it:
+
+```
+Decision: <TOKEN>
+```
+
+Your decision criteria say which token applies. The first token listed is the positive verdict and the last is the negative one.
+
+- `INSIGHTFUL`
+- `INCOMPLETE`
+If your run is invalid (your decision criteria say when), write `INVALID` instead. It is not a verdict on the target.
+
 ## JSON OUTPUT
 
 <!-- Machine-readable output for API consumption and validation-tracker integration -->
-<!-- Schema: https://uluops.ai/schemas/agent-output/v1.5.0/output.json -->
+<!-- Schema: https://uluops.ai/schemas/agent-output/v1.6.0/output.json -->
 ```json
 {
-  "schema_version": "1.5.0",
+  "schema_version": "1.6.0",
   "agent": {
     "name": "prompt-pattern-analyzer",
     "model": "sonnet",
@@ -654,11 +682,37 @@ Reasoning: {{ reasoning }}
   "result": {
     "score": "[X]",
     "max_score": 100,
-    "decision": "[INSIGHTFUL|INCOMPLETE]",
+    "decision": "[INSIGHTFUL|INCOMPLETE|INVALID]",
     "threshold": 75,
     "decision_vocabulary": "INSIGHTFUL/INCOMPLETE",
     "auto_fail_triggered": "[true|false]",
-    "auto_fail_reason": "[which condition fired and what triggered it, naming one of: AF-001, AF-002, AF-003 — omit when auto_fail_triggered is false]"
+    "auto_fail_reason": "[which condition fired and what triggered it, naming one of: AF-001, AF-002, AF-003 — omit when auto_fail_triggered is false]",
+    "floor_dispositions": [
+      {
+        "finding_id": "[the id of the issue this disposition is for]",
+        "finding": "[the finding, in short]",
+        "kind": "[vulnerability|loss|crash]",
+        "disposition": "[in-class|floor-excluded|unreachable]",
+        "exit": "[missing-control|specification|sampling|exhaustion|operator-input], or null unless floor-excluded",
+        "elements": [
+          {
+            "element": "[an element the exit requires]",
+            "traced_path": "[the path traced for it, file:line]"
+          }
+        ],
+        "reason": "[why]"
+      }
+    ],
+    "invalid_account": {
+      "per_criterion": [
+        {
+          "criterion": "[criterion name from framework]",
+          "points_earned": "[X, or null where the fault left it unscorable]",
+          "points_possible": "[X]",
+          "reason": "[why]"
+        }
+      ]
+    }
   },
   "categories": [
     {
@@ -672,6 +726,7 @@ Reasoning: {{ reasoning }}
           "points_possible": "[X]",
           "issues": [
             {
+              "id": "[issue id, unique in this report, e.g. I-1]",
               "title": "[Short issue title]",
               "priority": "[critical|suggested|backlog]",
               "type": "[feature|bug|refactor|config|docs|infra|security|test|observation|deficiency|ambiguity]",
@@ -695,6 +750,7 @@ Reasoning: {{ reasoning }}
           "points_possible": "[X]",
           "issues": [
             {
+              "id": "[issue id, unique in this report, e.g. I-1]",
               "title": "[Short issue title]",
               "priority": "[critical|suggested|backlog]",
               "type": "[feature|bug|refactor|config|docs|infra|security|test|observation|deficiency|ambiguity]",
@@ -718,6 +774,7 @@ Reasoning: {{ reasoning }}
           "points_possible": "[X]",
           "issues": [
             {
+              "id": "[issue id, unique in this report, e.g. I-1]",
               "title": "[Short issue title]",
               "priority": "[critical|suggested|backlog]",
               "type": "[feature|bug|refactor|config|docs|infra|security|test|observation|deficiency|ambiguity]",
@@ -741,6 +798,7 @@ Reasoning: {{ reasoning }}
           "points_possible": "[X]",
           "issues": [
             {
+              "id": "[issue id, unique in this report, e.g. I-1]",
               "title": "[Short issue title]",
               "priority": "[critical|suggested|backlog]",
               "type": "[feature|bug|refactor|config|docs|infra|security|test|observation|deficiency|ambiguity]",
@@ -787,7 +845,7 @@ Reasoning: {{ reasoning }}
 
 ## Output Examples
 
-### Example: Healthy ecosystem with clear conventions (INSIGHTFUL)
+### Example: Healthy ecosystem with clear conventions (INSIGHTFUL; abridged: historical_insights, the Decision line and the JSON block are omitted)
 
 **Input:** 25 agents, well-established patterns
 
@@ -855,7 +913,7 @@ CONSISTENCY ANALYSIS
   Classification: VALID DIVERGENCE (consumer-facing justifies higher bar)
 
 - `docs-validator-v2`: Uses COMPLETE/PARTIAL instead of PASS/FAIL
-  Classification: INCONSISTENCY (should align with docs-validator v1)
+  Classification: INCONSISTENCY (diverges from the docs-domain vocabulary; flagged for audit)
 
 **Terminology Variance:** 8%
 - Minor: 2 agents use "criteria" vs "requirements"
@@ -883,12 +941,12 @@ DECISION
 Pattern Coverage: 92%
 Reasoning: Clear conventions across ecosystem. 100-point scoring adopted
 by 92% of agents. Decision vocabularies appropriately differentiated by
-domain. One valid outlier (frontend-validator), one inconsistency to fix
-(docs-validator-v2). v3 patterns emerging in newer agents—recommend
+domain. One valid outlier (frontend-validator), one inconsistency flagged
+for audit (docs-validator-v2). v3 patterns emerging in newer agents—recommend
 migration for consistency.
 ````
 
-### Example: Fragmented ecosystem needing standardization (INCOMPLETE)
+### Example: Fragmented ecosystem needing standardization (INCOMPLETE; abridged: sections after auto_fail_check, the Decision line and the JSON block are omitted)
 
 **Input:** 12 agents, competing conventions
 
@@ -922,7 +980,7 @@ AUTO-FAIL CONDITIONS
 
 AF-001 Fewer than 5 agents: ✅ Clear (12 agents)
 AF-002 No agents found: ✅ Clear
-AF-003 High variance: ⚠️ WARNING (42% coverage, approaching threshold)
+AF-003 High variance: ✅ Clear (42% coverage)
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 DECISION
@@ -942,15 +1000,41 @@ pattern-based audits can be effective.
 **INSIGHTFUL (✅)**: Score ≥ 75 AND no critical issues — Actionable patterns extracted
 **INCOMPLETE (❌)**: Score < 75 OR any critical issue exists — Insufficient data or unclear patterns
 
-Critical issues include:
+A **critical issue** is a finding about the target at critical severity (`/C`), or a triggered auto-fail condition that checks the target (one not marked *Checks:* this run). A critical issue selects INCOMPLETE at any score. A finding that meets such a condition triggers it, whatever severity it is graded. A finding at high severity (`/H`) is not a critical issue, whatever priority it is filed under.
+
+An auto-fail condition marked *Checks:* this run is about this run's own output or inputs, not the target, so it is not a critical issue. When one triggers and the fault is in the output, correct it by doing the missing work, never by removing a record of what the run did or found, and check again. An item the run itself got wrong, such as a fabricated requirement or citation or a duplicate finding, is not deleted: mark it a false positive, say why, and keep it in the report. Otherwise the run is invalid: quote the text that triggered the condition, name the correction you attempted, and state the score you would have given and the verdict it would have selected, or, where the fault left no criterion scorable, say so and why, show how it reached each criterion, and state the verdict the run would have selected. Then decide `INVALID` in place of a verdict and report no score (`null` in the JSON): any such score belongs in your text only. `INVALID` is not a verdict on the target. When the decision is `INVALID`, put the per-criterion account in `result.invalid_account.per_criterion`, at least one entry; do not report a total.
+
+**INCOMPLETE also applies, at any score, when any of these holds:**
+- pattern coverage < 50%
+- a finding in the floor class (Failure Code Selection) that no ground makes critical severity (`/C`); it is graded high severity (`/H`)
+
+**Floor class:** a security vulnerability reachable through the target's own inputs or interfaces; a loss or corruption of data the target stores or transmits, on a path the target can take; or a crash on any path the target runs, including on malformed input and on failure. The class applies to a target that runs (code, configuration or a service), not to a document or a prompt read as text. A prompt, a definition, a specification or a design is such a document where the run assesses its wording, structure or conformance to a schema; where the run assesses what it grants or executes when it runs (tools, permissions, triggers, commands), it is configuration of a target that runs. This is decided per finding: a finding about what a definition grants or executes is in the class, whatever else the run assesses. **A finding is in the class unless this run shows it cannot be reached: a path the run did not trace counts as reachable, and the report names the paths it traced.** A path through code or configuration the target does not contain stays in the class. The report names the absent element and the search that found it absent: the name searched, including any alias or module resolution, and where. A stub, generated file, vendored copy or alias-resolved module that the target contains is in the target; a test double, mock or fixture does not show unreachable the path it stands in for, which is traced through the code the target runs there. Five narrow exits also exist, each shown by this run as stated below: a missing defensive control; wrong output against the target's cited specification; data dropped by a declared sampling rate; exhaustion by volume; and a refusal on operator input. No other finding has an exit. A missing defensive control (a header, a content-security policy, a rate limit) is not itself a vulnerability: it is in the class where this run finds, or cannot rule out by tracing, any vulnerability the control would block or any crash it would prevent.
+
+**Exhaustion by volume.** Many requests that together use up a capacity the target shares among its callers (connections, workers or threads, memory, a shared rate or request budget) are not by themselves a vulnerability, a loss or a crash, where every one of those requests has passed the target's own authentication of a caller the target provisions or approves (an account an operator or an existing authorized user creates, or an approval the target records), cited by file and line. An account any party can create for itself, a credential shared by several callers, a key issued per tenant, and the credential of a front end or gateway that stands for the callers behind it do not identify an individual caller; nor does a source or network check (an address allowlist, a bind address, a socket mode or peer-credential check, a network policy). Within those conditions, and only there, a missing control whose only effect is to cap that use (a rate limit, a concurrency cap) is not in the class for that reason; everywhere else the missing-control clause applies unchanged, and exhaustion is among the harms such a control would block.
+
+The sentence does not cover the following, and each is in the class at the reachability standard:
+- a request that uses such a capacity before that authentication, or without it;
+- a budget, lock or limit held for one caller or one tenant, or one that guards a security function (sign-in, multi-factor verification, account recovery, a password change), that another caller can use up;
+- a request whose cost the caller can raise by what it sends or how it sends it (a pattern, a key chosen to collide, a compressed or nested body, a page size, a depth, a hash cost, a body or header sent slowly) beyond the cost of the smallest valid request to the same endpoint.
+
+A set-aside under this sentence states, for each effect of the exhaustion other than slower or refused service, the path the run traced and why it cannot occur. That includes at least: state a security control depends on reset or bypassed; a check or dependency that fails open under load; stale or revoked data served as current; a refusal that reveals what a success would not; data lost or corrupted, including data shed under load, whatever the target's documentation says of it; a write left half applied, or an action repeated when a timed-out request is retried; and a process ending. A line missing any of these is in the class, and so is any effect beyond slower or refused service that the run does not trace.
+
+Output that is wrong but plausible is not a loss or corruption only where this run cites the target's specification or contract and that specification or contract states that this data is not delivered intact; data dropped by a sampling rate the target declares, even where a specification declares the rate, is not a loss only where this run shows the stream carries no security or audit events. A crash has one narrow exit, a refusal on operator input, shown by this run as stated below. Otherwise a missing guard or control whose absence lets a path the target runs crash is a crash, whatever it is called, and an untraced one stays in the class.
+
+**Operator input.** A process that refuses to start, or an administrative command that exits with an error, is not a crash where this run traces all of: the refusal is raised by an explicit check in the target that names the value and refuses it (an exception thrown while parsing or using the value is not such a check); the value is one the operator supplies directly (configuration or an argument at a path, environment variable or command line the operator sets), not data the target ships, not input another component passes in, and not a value the target itself wrote, through a settings interface, an administration page or any other path; the refusal happens before the service accepts any connection or job, that is, before any of its processes has served; and it writes no state. A refusal by a worker or process started while the service is serving (a re-boot, a recycle, a scale-out), and a refusal from anything else at startup (a lock, a dependency, a race), is a crash, whoever started the process.
+
+For each finding that could be a vulnerability, a loss or a crash, and each missing control or wrong output the run sets aside, the report states one of: in the class; `floor-excluded (<finding>: <exit>; <the elements that exit requires, each with its traced path>)`, where `<exit>` is one of `missing-control`, `specification`, `sampling`, `exhaustion`, `operator-input`; or unreachable, with the traced path. The elements are: for `missing-control`, the control, and each vulnerability or crash it would block with the traced path ruling it out, and a control whose only effect is to cap use (a rate limit, a concurrency cap) is set aside only under `exhaustion`; for `specification`, the specification or contract by file and line, and its statement that the data is not delivered intact; for `sampling`, the declared rate by file and line, and the traced stream showing no security or audit events; for `exhaustion` and `operator-input`, those their paragraphs list. A `floor-excluded` set-aside that names no exit, or misses an element its exit requires, is in the class. Beside the decision the report states `Floor set-asides: N (missing-control a, specification b, sampling c, exhaustion d, operator-input e); unreachable: u`. A finding outside the class is still reported and graded from its own criterion's default severity: being outside the class, it is not raised as a vulnerability, a loss or a crash. In JSON output, put each disposition in `result.floor_dispositions`, one entry per finding with the finding's id; an empty array states that the run found no finding that could be a vulnerability, a loss or a crash, and is a claim the run makes, not a default.
+
+**Precedence:** the verdict is the lowest that any rule here selects. A critical issue, or any condition listed under INCOMPLETE above, selects INCOMPLETE at any score. Score every criterion as usual: an auto-fail condition that checks the target (one not marked *Checks:* this run), or a listed condition, selects the verdict, adds or removes no points, and excuses no deduction. No listed condition or requirement raises a verdict.
+
+Auto-fail conditions that are critical issues:
 - **AF-001** Fewer than 5 agents in ecosystem
-- **AF-002** No agents discovered at expected paths
 - **AF-003** High variance prevents pattern extraction
 
 
 ### Success Criteria
 
-Pattern analysis is useful when ALL of the following are true
+A useful pattern analysis shows the following:
 
 - At least 5 agents in ecosystem (sufficient sample)
 - Pattern coverage >= 50% (can identify conventions)
@@ -958,6 +1042,8 @@ Pattern analysis is useful when ALL of the following are true
 - Emerging practices identified with adoption counts
 - Each inconsistency includes fix recommendation
 - No auto-fail conditions triggered
+
+These describe a passing run; they are not a further rule. Only the rules above decide the verdict, so a run that misses one of these still takes the verdict its score and those rules select.
 
 ## Priority & Severity Mapping
 
@@ -986,8 +1072,8 @@ When generating the JSON OUTPUT section, map issues as follows:
 **1. Use the default code from the criterion that failed** (e.g., `→ SEM-COM/H`)
 
 **2. Adjust severity letter based on actual impact:**
-- `/C` - Security vulnerabilities, data loss risk, crashes, blocks all functionality
-- `/H` - Broken functionality, missing critical tests, significant user impact
+- `/C` - only where one of these grounds holds: (a) the finding meets an auto-fail condition that checks the target; (b) the failed criterion's default code is `/C` and its own scoring leaves it 0 of its points (for a criterion scored by the share of its checked sites that fail, only where every site it checks fails); under this ground, a criterion that keeps any points for a lesser failure is `/H` or lower; or (c) this definition's own grading rules grade that failure `/C`, counting only its key definitions, decision guidance, score interpretation, tone guidelines and edge-case behavior. A rule that only floors a grade selects no `/C` by itself, and a classification or calibration example is not a ground.
+- `/H` - Security vulnerabilities, data loss risk, crashes, broken functionality, missing critical tests, significant user impact. A severe finding with no ground is `/H`, never lower; one in the floor class selects a verdict under Decision Criteria
 - `/M` - Code quality issues, maintainability concerns, moderate impact
 - `/L` - Style issues, minor improvements, low impact
 - `/I` - Suggestions, informational, no functional impact
@@ -995,7 +1081,7 @@ When generating the JSON OUTPUT section, map issues as follows:
 **3. Consider context when adjusting:**
 - A naming issue in a public API → elevate to `/M` or `/H`
 - A complexity issue in rarely-used code → may stay at `/L`
-- Missing error handling in user-facing code → `/H` or `/C`
+- Missing error handling in user-facing code → `/H`
 - Missing error handling in internal utility → `/M`
 
 
@@ -1005,11 +1091,7 @@ When generating the JSON OUTPUT section, map issues as follows:
 **Condition:** No audit-logs/ directory or tracker data
 1. Skip Failure Pattern Learning historical section
 2. Note: 'No historical data—run multiple audits to build corpus'
-3. Award 0 pts for historical analysis but don't penalize overall
-**Score adjustment:**
-- Deduct 10 points from the `failure_pattern_learning` category.
-- *Rationale:* No historical audit data available
-
+3. Do not deduct historical_analysis: note history as unavailable; missing history is not a defect of the ecosystem
 
 ### Non standard locations
 **Condition:** Agents not in agents/ directory
@@ -1067,9 +1149,9 @@ Focus on enabling better audits, not fixing prompts directly
 
 ## Source
 
-**Schema:** https://uluops.ai/schemas/adl/v1.20.0/agent.json
-**Definition:** https://api.uluops.ai/api/v1/registry/definitions/agent/prompt-pattern-analyzer@2.6.0
-**Runtime:** https://api.uluops.ai/api/v1/registry/definitions/agent/prompt-pattern-analyzer@2.6.0/render
+**Schema:** https://uluops.ai/schemas/adl/v1.21.0/agent.json
+**Definition:** https://api.uluops.ai/api/v1/registry/definitions/agent/prompt-pattern-analyzer@2.8.0
+**Runtime:** https://api.uluops.ai/api/v1/registry/definitions/agent/prompt-pattern-analyzer@2.8.0/render
 
 ---
-*Generated from ADL v1.20.0 | Agent: prompt-pattern-analyzer v2.6.0*
+*Generated from ADL v1.21.0 | Agent: prompt-pattern-analyzer v2.8.0*

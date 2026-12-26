@@ -200,23 +200,47 @@ export async function configureMcpStep(
   return res;
 }
 
+/**
+ * Name what a definition step did not simply copy: newer files it kept, and files it replaced
+ * that already had the bundled version (a local edit there is gone, so it is said).
+ */
+function reportVersionOutcomes(
+  noun: string,
+  res: Pick<AgentsResult, "kept" | "replacedSameVersion">,
+  dryRun: boolean,
+): void {
+  if (res.kept.length > 0) {
+    warn(`Kept ${res.kept.length} ${noun}(s) newer than the ones bundled here (--replace-newer overwrites them):`);
+    for (const k of res.kept) info(`    ${k.file}: installed ${k.installed}, bundled ${k.bundled}`);
+  }
+  if (res.replacedSameVersion.length > 0) {
+    info(
+      chalk.dim(
+        `  ${dryRun ? "Would replace" : "Replaced"} ${res.replacedSameVersion.length} ${noun}(s) with the same version but different content: ${res.replacedSameVersion.join(", ")}`,
+      ),
+    );
+  }
+}
+
 /** Copy agent definitions from assets to harness directory. */
 export async function installAgentsDefs(
   profile: HarnessProfile,
-  opts: { localDefs: boolean; dryRun: boolean },
+  opts: { localDefs: boolean; dryRun: boolean; replaceNewer?: boolean },
   prev?: string[],
 ): Promise<AgentsResult> {
-  const res = await installAgents(profile, opts.localDefs, opts.dryRun, prev);
+  const res = await installAgents(profile, opts.localDefs, opts.dryRun, prev, opts.replaceNewer);
   const parts: string[] = [];
   if (res.copied > 0) parts.push(`${res.copied} copied`);
   if (res.skipped > 0) parts.push(`${res.skipped} unchanged`);
+  if (res.kept.length > 0) parts.push(`${res.kept.length} newer kept`);
   if (res.removed > 0) parts.push(`${res.removed} removed`);
   const dest = opts.localDefs
     ? `${await localDefsRoot(profile.name)}/agents/`
     : `${profile.paths.agentsDir.replace(process.env["HOME"] ?? "", "~")}/`;
   ok(
-    `${res.files.length} agents → ${dest}${parts.length ? ` (${parts.join(", ")})` : ""}`,
+    `${res.copied + res.skipped + res.kept.length} agents → ${dest}${parts.length ? ` (${parts.join(", ")})` : ""}`,
   );
+  reportVersionOutcomes("agent", res, opts.dryRun);
   // Per-file copy failures are non-fatal — surface them so the user knows
   // re-running setup will retry the unwritten files.
   for (const f of res.failures) {
@@ -228,7 +252,7 @@ export async function installAgentsDefs(
 /** Copy slash-command definitions from assets (harnesses that ship them: Claude Code, Gemini CLI). */
 export async function installCommandsDefs(
   profile: HarnessProfile,
-  opts: { localDefs: boolean; dryRun: boolean },
+  opts: { localDefs: boolean; dryRun: boolean; replaceNewer?: boolean },
   prev?: string[],
 ): Promise<CommandsResult> {
   const res = await installCommands(
@@ -236,6 +260,7 @@ export async function installCommandsDefs(
     opts.localDefs,
     opts.dryRun,
     prev,
+    opts.replaceNewer,
   );
   if (res.skippedReason === "not-supported") {
     // Not "coming soon": until 0.19.0 this said so for every harness without
@@ -253,13 +278,15 @@ export async function installCommandsDefs(
   const parts: string[] = [];
   if (total > 0) parts.push(`${total} copied`);
   if (res.skipped > 0) parts.push(`${res.skipped} unchanged`);
+  if (res.kept.length > 0) parts.push(`${res.kept.length} newer kept`);
   if (res.removed > 0) parts.push(`${res.removed} removed`);
   const dest = opts.localDefs
     ? `${await localDefsRoot(profile.name)}/commands/`
     : `${profile.paths.commandsDir.replace(process.env["HOME"] ?? "", "~")}/`;
   ok(
-    `${res.files.length} commands → ${dest}${parts.length ? ` (${parts.join(", ")})` : ""}`,
+    `${total + res.skipped + res.kept.length} commands → ${dest}${parts.length ? ` (${parts.join(", ")})` : ""}`,
   );
+  reportVersionOutcomes("command", res, opts.dryRun);
   // Per-file copy failures are non-fatal — surface them so the user knows
   // re-running setup will retry the unwritten files.
   for (const f of res.failures) {
@@ -744,7 +771,7 @@ export async function checkConflicts(
     info(`  ... and ${conflicts.length - 5} more`);
   }
   console.log();
-  info("These will be overwritten.");
+  info("These will be overwritten, except any newer than the bundled version (--replace-newer overwrites those too).");
   console.log();
 
   if (isNonInteractive()) {

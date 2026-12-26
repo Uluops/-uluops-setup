@@ -85,6 +85,8 @@ interface RunSetupOpts {
    * CLI prompt is also suppressed downstream (no hook → no CLI gate).
    */
   noMetrics?: boolean;
+  /** Overwrite installed definitions that are newer than the bundled ones. */
+  replaceNewer?: boolean;
   /** Explicit registry username (slug). Set + confirmed non-interactively when provided. */
   username?: string;
 }

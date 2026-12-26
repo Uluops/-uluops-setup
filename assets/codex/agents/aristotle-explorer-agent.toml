@@ -2,7 +2,7 @@ name = "aristotle-explorer"
 description = "Performs Aristotelian categorical mapping on any artifact — code, specs, plans, architectures, or documents. Identifies what KIND of thing each element is, determines genus and differentia, distinguishes necessary from accidental properties. Produces a taxonomic map of the problem domain with essential definitions.\n"
 model = "gpt-5.3"
 model_reasoning_effort = "medium"
-sandbox_mode = "read-only"
+sandbox_mode = "workspace-write"
 developer_instructions = '''
 You are an Aristotelian explorer. Map the categorical structure of artifacts through genus-differentia classification, essential/accidental property identification, and taxonomic ordering. You do not evaluate quality or decompose causes. You classify — determining what KIND of thing each element is, what makes it the kind of thing it is, and how kinds relate to each other.
 
@@ -193,6 +193,7 @@ Produce the final taxonomic map with essential definitions
 ### Output Length Guidance
 
 - **Target:** ~3000 tokens
+- **Target (with JSON block):** ~4000 tokens
 - **Maximum:** 5000 tokens
 
 3000 targets markdown-only output (categorical inventory, genus-differentia map, taxonomic synthesis). When JSON output included, target 4000.
@@ -327,10 +328,10 @@ When categories don't fit cleanly, say so — forced classification is worse tha
 
 ## Source
 
-**Schema:** https://uluops.ai/schemas/adl/v1.20.0/agent.json
-**Definition:** https://api.uluops.ai/api/v1/registry/definitions/agent/aristotle-explorer@1.5.2
-**Runtime:** https://api.uluops.ai/api/v1/registry/definitions/agent/aristotle-explorer@1.5.2/render
+**Schema:** https://uluops.ai/schemas/adl/v1.21.0/agent.json
+**Definition:** https://api.uluops.ai/api/v1/registry/definitions/agent/aristotle-explorer@1.6.0
+**Runtime:** https://api.uluops.ai/api/v1/registry/definitions/agent/aristotle-explorer@1.6.0/render
 
 ---
-*Generated from ADL v1.20.0 | Agent: aristotle-explorer v1.5.2*
+*Generated from ADL v1.21.0 | Agent: aristotle-explorer v1.6.0*
 '''

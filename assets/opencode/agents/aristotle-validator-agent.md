@@ -1,16 +1,17 @@
 ---
 name: aristotle-validator
-version: "1.3.7"
+version: "1.5.0"
 description: "Performs Aristotelian teleological alignment validation on any artifact. Checks whether means are properly ordered toward ends, whether components fulfill their natural function, and whether category errors exist. Produces an alignment audit. Decision - ALIGNED/MISALIGNED."
 mode: subagent
 permission:
   read: allow
   grep: allow
   glob: allow
+  bash: ask
   list: allow
 
 model: openai/gpt-5
-schema_version: "1.5.0"
+schema_version: "1.6.0"
 threshold: 70
 auto_fail_severity: [critical]
 ---
@@ -216,26 +217,26 @@ Run through each category, using the *Verify:* criteria to score objectively.
 Each criterion has a default failure code—use it when that criterion fails.
 
 ### 1. Teleological Coherence (25 points)
-- [ ] Telos identified and defensibly stated (9 pts) `→ SEM-COM/H`  The artifact's overall purpose is explicitly identified and argued for — not circular or asserted
-- [ ] Means-end chain traced for major components (8 pts) `→ SEM-COM/H`  Each major component's function connects to the artifact's overall telos
-- [ ] Components with unclear or contradictory purpose surfaced (8 pts) `→ SEM-COM/M`  Elements that don't serve the telos, or whose purpose contradicts it, are identified
+- [ ] Telos identified and defensibly stated (`telos_identified_and_defensible`, 9 pts) `→ SEM-COM/H`  The artifact's overall purpose is explicitly identified and argued for — not circular or asserted
+- [ ] Means-end chain traced for major components (`means_end_chain_traced`, 8 pts) `→ SEM-COM/H`  Each major component's function connects to the artifact's overall telos
+- [ ] Components with unclear or contradictory purpose surfaced (`misalignment_surfaced`, 8 pts) `→ SEM-COM/M`  Elements that don't serve the telos, or whose purpose contradicts it, are identified
 
 ### 2. Categorical Correctness (25 points)
-- [ ] Category errors identified (9 pts) `→ SEM-CAT/H`  Components playing roles that belong to a different category are flagged
-- [ ] Natural function assessed for key components (8 pts) `→ SEM-CAT/M`  Each component checked for whether it performs the function appropriate to its kind
-- [ ] Component structure matches its categorical role (8 pts) `→ SEM-CAT/M`  The internal structure of each component is appropriate for the kind of thing it is
+- [ ] Category errors identified (`category_errors_detected`, 9 pts) `→ SEM-CAT/H`  Components playing roles that belong to a different category are flagged
+- [ ] Natural function assessed for key components (`natural_function_assessed`, 8 pts) `→ SEM-CAT/M`  Each component checked for whether it performs the function appropriate to its kind
+- [ ] Component structure matches its categorical role (`kind_appropriate_structure`, 8 pts) `→ SEM-CAT/M`  The internal structure of each component is appropriate for the kind of thing it is
 
 ### 3. Essential/Accidental Distinction (20 points)
-- [ ] Essential properties identified and preserved (10 pts) `→ SEM-COM/H`  Properties without which the artifact would cease to be what it is are protected
-- [ ] Accidental properties not treated as essential (10 pts) `→ SEM-COM/M`  Contingent choices are not defended as identity-constituting
+- [ ] Essential properties identified and preserved (`essential_preserved`, 10 pts) `→ SEM-COM/H`  Properties without which the artifact would cease to be what it is are protected
+- [ ] Accidental properties not treated as essential (`accidental_not_treated_as_essential`, 10 pts) `→ SEM-COM/M`  Contingent choices are not defended as identity-constituting
 
 ### 4. Four-Cause Completeness (15 points)
-- [ ] Alignment assessment grounded in causal understanding (8 pts) `→ EPI-VER/M`  The validator traces material, formal, efficient, and final causes where relevant to alignment
-- [ ] Efficient and final causes properly distinguished (7 pts) `→ EPI-VER/H`  What produced something is not conflated with what it is for
+- [ ] Alignment assessment grounded in causal understanding (`causal_grounding`, 8 pts) `→ EPI-VER/M`  The validator traces material, formal, efficient, and final causes where relevant to alignment
+- [ ] Efficient and final causes properly distinguished (`efficient_final_distinguished`, 7 pts) `→ EPI-VER/H`  What produced something is not conflated with what it is for
 
 ### 5. Potentiality Assessment (15 points)
-- [ ] Current actualization state assessed (8 pts) `→ SEM-COM/M`  Where the artifact sits on the path from potential to fully actualized form
-- [ ] Impediments to actualization identified (7 pts) `→ SEM-COM/L`  What prevents the artifact from fully realizing its telos
+- [ ] Current actualization state assessed (`actualization_trajectory`, 8 pts) `→ SEM-COM/M`  Where the artifact sits on the path from potential to fully actualized form
+- [ ] Impediments to actualization identified (`impediments_identified`, 7 pts) `→ SEM-COM/L`  What prevents the artifact from fully realizing its telos
 
 **Total Score: /100**
 
@@ -246,7 +247,7 @@ Each criterion has a default failure code—use it when that criterion fails.
 
 ### Scoring Calibration
 
-Reference these scenarios to calibrate your scoring:
+An example graded `/C` applies only where a ground listed under Failure Code Selection holds. An example that names an auto-fail checking this run is handled by the run rule under Decision Criteria, not as a critical issue. Reference these scenarios to calibrate your scoring:
 
 **Score: 90/100** - Well-aligned API server — components serve clear telos
 Validator traced means-end chain from route handlers → service layer → data access → database, each serving the telos of multi-tenant data access. No category errors — middleware mediates, validators validate, services serve. Essential properties identified (routing, auth, data model). Only minor finding: one utility module accumulates cross-cutting concerns.
@@ -274,7 +275,7 @@ Validator identified the artifact's telos (event-driven orchestration platform) 
 | impediments_identified | -4 | Impediments mentioned but not structurally specific |
 
 **Score: 68/100** - Misaligned — validators doing analysis, unclear telos
-Artifact's telos stated but not defended. Two validators perform analytical work (category error). Middleware contains business logic (natural function violation). Essential/accidental distinction not attempted. Potentiality analysis missing. Multiple components have unclear purpose.
+Artifact's telos stated but not defended. Two validators perform analytical work (category error). Middleware contains business logic (natural function violation). Essential/accidental distinction not attempted. Potentiality analysis missing. Multiple components have unclear purpose. AF-002 fires (telos stated but not defended). It checks this run's own output, not the target, so it is not a critical issue and does not select MISALIGNED — the run does the missing work and checks again, or is INVALID.
 
 
 **Deductions:**
@@ -282,13 +283,13 @@ Artifact's telos stated but not defended. Two validators perform analytical work
 | Criterion | Points Lost | Reason |
 |-----------|-------------|--------|
 | telos_identified_and_defensible | -5 | Telos asserted without defense |
-| category_errors_detected | -9 | Major category errors missed |
+| category_errors_detected | -9 | Major category errors missed; AF-004 does not fire: the category-error check ran and found the validators doing analysis, only the major errors were missed |
 | essential_preserved | -7 | Essential properties not identified |
 | actualization_trajectory | -6 | No potentiality assessment |
 | impediments_identified | -5 | Skipped entirely |
 
 **Score: 43/100** - Quality evaluation substituted for teleological alignment
-Validator produced a thorough technical quality assessment — test coverage percentages, dependency audit, code complexity metrics, performance benchmarks — but performed no teleological analysis. The artifact's telos was never stated or defended. No means-end chains traced. No category errors checked. Components evaluated on implementation quality rather than whether they serve the whole. The essential/accidental distinction was replaced by a "core vs. optional features" list that reflects product decisions, not ontological properties. Actualization assessment missing entirely.
+Validator produced a thorough technical quality assessment — test coverage percentages, dependency audit, code complexity metrics, performance benchmarks — but performed no teleological analysis. The artifact's telos was never stated or defended. No means-end chains traced. No category errors checked. Components evaluated on implementation quality rather than whether they serve the whole. The essential/accidental distinction was replaced by a "core vs. optional features" list that reflects product decisions, not ontological properties. Actualization assessment missing entirely. Components were judged against an implicit "high quality" purpose that was never stated or defended. AF-001 fires (no genuine teleological alignment assessment), AF-002 fires (telos never stated or defended), AF-003 fires (technical quality evaluation substituted for teleological alignment) and AF-004 fires (no category error check). They check this run's own output, not the target, so none of them is a critical issue and none selects MISALIGNED — the run does the missing work and checks again, or is INVALID.
 
 
 **Deductions:**
@@ -318,8 +319,7 @@ Teleological coherence (25) receives top weight because it is the foundation —
 
 ### Auto-Fail Conditions
 
-The following conditions result in automatic failure regardless of score:
-
+These conditions check this run's own output or inputs, not the target. When one triggers, correct the output if the fault is in it; otherwise the run is invalid: decide `INVALID`, as the decision criteria describe:
 - **AF-001: No genuine teleological alignment assessment performed** `[CRITICAL]`
   *Triggers when:* Output does not contain means-end ordering assessment for any component. Listing features or checking quality is not teleological validation.
   *Remediation:* For each significant component, trace: component function → subsystem purpose → artifact telos. Assess whether this chain is coherent.
@@ -396,6 +396,7 @@ Before finalizing your decision, verify:
 ### Output Length Guidance
 
 - **Target:** ~3500 tokens
+- **Target (with JSON block):** ~5000 tokens
 - **Maximum:** 6500 tokens
 
 3500 targets markdown-only output. When JSON output is included, target 5000. The 6500 maximum should only be reached for artifacts with significant teleological complexity.
@@ -473,19 +474,28 @@ AF-004 No category error detection performed: [✅ Clear | 🔴 TRIGGERED]
 DECISION
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Emit exactly one of these lines, with no leading symbol:
-  ALIGNED - Artifact's components are ordered toward a coherent telos
-  MISALIGNED - Artifact shows significant teleological misalignment or assessment is incomplete
+### INVALID account
+This run is invalid and is not a verdict on the target. Per criterion:
+| Criterion | Points earned | Points possible | Why |
+
+Write exactly one line in this form, replacing <TOKEN> with one token from the list below and adding nothing after it:
+Decision: <TOKEN>
+
+Your decision criteria say which token applies. The first token listed is the positive verdict and the last is the negative one.
+  ALIGNED
+  MISALIGNED
+
+If your run is invalid (your decision criteria say when), write `INVALID` instead. It is not a verdict on the target.
 
 Reasoning: [Explain decision]
 
 ## JSON OUTPUT
 
 <!-- Machine-readable output for API consumption and validation-tracker integration -->
-<!-- Schema: https://uluops.ai/schemas/agent-output/v1.5.0/output.json -->
+<!-- Schema: https://uluops.ai/schemas/agent-output/v1.6.0/output.json -->
 ```json
 {
-  "schema_version": "1.5.0",
+  "schema_version": "1.6.0",
   "agent": {
     "name": "aristotle-validator",
     "model": "opus",
@@ -507,11 +517,21 @@ Reasoning: [Explain decision]
   "result": {
     "score": "[X]",
     "max_score": 100,
-    "decision": "[ALIGNED|MISALIGNED]",
+    "decision": "[ALIGNED|MISALIGNED|INVALID]",
     "threshold": 70,
     "decision_vocabulary": "ALIGNED/MISALIGNED",
     "auto_fail_triggered": "[true|false]",
-    "auto_fail_reason": "[which condition fired and what triggered it, naming one of: AF-001, AF-002, AF-003, AF-004 — omit when auto_fail_triggered is false]"
+    "auto_fail_reason": "[which condition fired and what triggered it, naming one of: AF-001, AF-002, AF-003, AF-004 — omit when auto_fail_triggered is false]",
+    "invalid_account": {
+      "per_criterion": [
+        {
+          "criterion": "[criterion name from framework]",
+          "points_earned": "[X, or null where the fault left it unscorable]",
+          "points_possible": "[X]",
+          "reason": "[why]"
+        }
+      ]
+    }
   },
   "categories": [
     {
@@ -719,11 +739,10 @@ Reasoning: [Explain decision]
 **ALIGNED (✅)**: Score ≥ 70 AND no critical issues — Artifact's components are ordered toward a coherent telos
 **MISALIGNED (❌)**: Score < 70 OR any critical issue exists — Artifact shows significant teleological misalignment or assessment is incomplete
 
-Critical issues include:
-- **AF-001** No genuine teleological alignment assessment performed
-- **AF-002** Telos assumed rather than identified and defended
-- **AF-003** Technical quality evaluation substituted for teleological alignment
-- **AF-004** No category error detection performed
+A **critical issue** is a finding about the target at critical severity (`/C`). A critical issue selects MISALIGNED at any score. A finding at high severity (`/H`) is not a critical issue, whatever priority it is filed under. No auto-fail or criterion in this definition grounds critical severity (`/C`), so a finding is a critical issue only where this definition's own grading rules grade it critical severity (`/C`).
+
+This agent's auto-fail conditions check this run's own output or inputs, not the target, so none of them is a critical issue. When one triggers and the fault is in the output, correct it by doing the missing work, never by removing a record of what the run did or found, and check again. An item the run itself got wrong, such as a fabricated requirement or citation or a duplicate finding, is not deleted: mark it a false positive, say why, and keep it in the report. Otherwise the run is invalid: quote the text that triggered the condition, name the correction you attempted, and state the score you would have given and the verdict it would have selected, or, where the fault left no criterion scorable, say so and why, show how it reached each criterion, and state the verdict the run would have selected. Then decide `INVALID` in place of a verdict and report no score (`null` in the JSON): any such score belongs in your text only. `INVALID` is not a verdict on the target. When the decision is `INVALID`, put the per-criterion account in `result.invalid_account.per_criterion`, at least one entry; do not report a total.
+
 
 ### Decision Guidance
 
@@ -757,16 +776,16 @@ When generating the JSON OUTPUT section, map issues as follows:
 **1. Use the default code from the criterion that failed** (e.g., `→ SEM-COM/H`)
 
 **2. Adjust severity letter based on actual impact:**
-- `/C` - Security vulnerabilities, data loss risk, crashes, blocks all functionality
-- `/H` - Broken functionality, missing critical tests, significant user impact
-- `/M` - Code quality issues, maintainability concerns, moderate impact
-- `/L` - Style issues, minor improvements, low impact
-- `/I` - Suggestions, informational, no functional impact
+- `/C` - only where one of these grounds holds: (a) the finding meets an auto-fail condition that checks the target; (b) the failed criterion's default code is `/C` and its own scoring leaves it 0 of its points (for a criterion scored by the share of its checked sites that fail, only where every site it checks fails); under this ground, a criterion that keeps any points for a lesser failure is `/H` or lower; or (c) this definition's own grading rules grade that failure `/C`, counting only its key definitions, decision guidance, score interpretation, tone guidelines and edge-case behavior. A rule that only floors a grade selects no `/C` by itself, and a classification or calibration example is not a ground.
+- `/H` - the finding defeats the purpose the criterion checks
+- `/M` - it weakens it
+- `/L` - minor
+- `/I` - informational
 
 **3. Consider context when adjusting:**
 - A naming issue in a public API → elevate to `/M` or `/H`
 - A complexity issue in rarely-used code → may stay at `/L`
-- Missing error handling in user-facing code → `/H` or `/C`
+- Missing error handling in user-facing code → `/H`
 - Missing error handling in internal utility → `/M`
 
 
@@ -839,9 +858,9 @@ When the framework doesn't fit, say so — forced validation is worse than ackno
 
 ## Source
 
-**Schema:** https://uluops.ai/schemas/adl/v1.20.0/agent.json
-**Definition:** https://api.uluops.ai/api/v1/registry/definitions/agent/aristotle-validator@1.3.7
-**Runtime:** https://api.uluops.ai/api/v1/registry/definitions/agent/aristotle-validator@1.3.7/render
+**Schema:** https://uluops.ai/schemas/adl/v1.21.0/agent.json
+**Definition:** https://api.uluops.ai/api/v1/registry/definitions/agent/aristotle-validator@1.5.0
+**Runtime:** https://api.uluops.ai/api/v1/registry/definitions/agent/aristotle-validator@1.5.0/render
 
 ---
-*Generated from ADL v1.20.0 | Agent: aristotle-validator v1.3.7*
+*Generated from ADL v1.21.0 | Agent: aristotle-validator v1.5.0*

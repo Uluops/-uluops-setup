@@ -4,6 +4,19 @@ All notable changes to `@uluops/setup` will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **`--replace-newer`** overwrites installed agents and commands that are newer than the bundled ones. Without it they are kept.
+
+### Changed
+
+- **A re-run no longer replaces a newer installed definition** (tracker 18a83a06). Setup bundles a snapshot of the agents and commands and used to write it over whatever was installed, so upgrading the metrics hook could put two-month-old agents over current ones without a word. It now compares versions, keeps the newer file and names it with both versions. Applies to every harness, `--yes` and `--dry-run` included.
+  - **What is compared:** the version in the last line of the file (`*Generated from CDL v2.0.0 | Command: validate v1.0.3*`), then the definition language version on that line. Not the frontmatter: commands, Gemini CLI agents and Codex agents have no version there.
+  - **Same version, different content:** still replaced, now named in the output. Nothing in the file says which side is newer, and corrected renders do ship without a version bump (16 files in this release). If you edit a definition in place, raise its version.
+  - A file without that last line, and Codex skill files, are replaced whenever they differ, as before.
+  - A kept file that setup never installed is not added to the manifest, so `--uninstall` leaves it alone.
+- **The bundled agents and commands are current again:** rendered from uluops-agent-workflows `1814846f` with udl 0.65.0. They dated from 2026-10-30 (`41658a03`).
+
 ## [0.25.0] - 2026-12-26
 
 **Re-run setup to get the hook fix; an installed hook keeps running its old agent-metrics until then.**

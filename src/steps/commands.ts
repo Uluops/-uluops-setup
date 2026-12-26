@@ -2,12 +2,8 @@ import { readdir, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { HarnessProfile } from "../harnesses/index.js";
 import { ASSETS_DIR, localDefsRoot } from "../lib/paths.js";
-import {
-  copyIfChanged,
-  unlinkFiles,
-  removeStaleFiles,
-  isEnoent,
-} from "../lib/file-ops.js";
+import { unlinkFiles, removeStaleFiles, isEnoent } from "../lib/file-ops.js";
+import { copyDefinition, type KeptDefinition } from "../lib/definition-stamp.js";
 
 export interface CommandsResult {
   agentCommands: number;
@@ -17,6 +13,10 @@ export interface CommandsResult {
   removed: number;
   files: string[];
   skippedReason?: string;
+  /** Installed definitions newer than the bundled ones, left as they were. */
+  kept: KeptDefinition[];
+  /** Files replaced although they had the bundled version: edited, or rendered differently. */
+  replacedSameVersion: string[];
   /**
    * Per-file copy failures across all subdirs. The loop continues past errors
    * so a single bad file cannot abort the install and leave commands half-
@@ -34,6 +34,7 @@ export async function installCommands(
   localDefs: boolean,
   dryRun: boolean,
   existingManifestCommands?: string[],
+  replaceNewer = false,
 ): Promise<CommandsResult> {
   const srcBase = join(ASSETS_DIR, profile.name, "commands");
   const destBase = localDefs
@@ -62,6 +63,8 @@ export async function installCommands(
       removed: 0,
       files: [],
       skippedReason: "not-supported",
+      kept: [],
+      replacedSameVersion: [],
       failures: [],
     };
   }
@@ -72,6 +75,8 @@ export async function installCommands(
   let skipped = 0;
   const allFiles: string[] = [];
   const sourceFiles: string[] = [];
+  const kept: KeptDefinition[] = [];
+  const replacedSameVersion: string[] = [];
   const failures: CommandsResult["failures"] = [];
 
   for (const subdir of SUBDIRS) {
@@ -95,13 +100,19 @@ export async function installCommands(
     for (const file of files) {
       const relativePath = `${subdir}/${file}`;
       try {
-        const result = await copyIfChanged(
-          join(srcDir, file),
-          join(destDir, file),
+        const result = await copyDefinition(join(srcDir, file), join(destDir, file), {
           dryRun,
-        );
+          replaceNewer,
+        });
 
-        if (result === "copied") {
+        if (result.action === "kept") {
+          kept.push({ file: relativePath, installed: result.installed, bundled: result.bundled });
+          // See agents.ts: never record a file setup did not install.
+          if (existingManifestCommands?.includes(relativePath)) allFiles.push(relativePath);
+          continue;
+        }
+        if (result.action === "copied") {
+          if (result.sameVersion) replacedSameVersion.push(relativePath);
           if (subdir === "agents") agentCommands++;
           else if (subdir === "workflows") workflowCommands++;
           else pipelineCommands++;
@@ -148,6 +159,8 @@ export async function installCommands(
     skipped,
     removed,
     files: recordedCommandFiles,
+    kept,
+    replacedSameVersion,
     failures,
   };
 }

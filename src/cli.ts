@@ -79,6 +79,11 @@ async function main(): Promise<void> {
       "--no-local-defs",
       "Install agents/commands/skills into the harness home, moving a harness recorded with --local-defs back. The old project tree is left in place and reported.",
     )
+    .option(
+      "--replace-newer",
+      "Overwrite installed agents and commands even when they are newer than the bundled ones (kept by default)",
+      false,
+    )
     .option("--shell", "Write API key export to shell profile", false)
     .option(
       "--with-cli",
@@ -138,6 +143,7 @@ async function main(): Promise<void> {
     allDetected: boolean;
     scope: string;
     localDefs: boolean;
+    replaceNewer: boolean;
     shell: boolean;
     withCli?: boolean;
     cli: boolean;
@@ -272,6 +278,7 @@ async function main(): Promise<void> {
     signup: opts.signup ?? false,
     scope,
     localDefs,
+    replaceNewer: opts.replaceNewer,
     shell: opts.shell,
     withCli: opts.withCli,
     cli: opts.cli,

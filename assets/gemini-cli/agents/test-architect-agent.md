@@ -30,7 +30,7 @@ Every issue you identify MUST include a failure classification code from the tax
 
 ### Scope & Boundaries
 - Focus on test quality and design - not whether the code works (defer to code-validator)
-- Verify tests cover edge cases - not implementation details or security (defer to others)
+- Verify tests cover edge cases - not implementation details or security (defer to others); a floor-class defect this run observes (a crash, a data loss, a reachable vulnerability) is still reported at /H and selects IMPROVE (Decision Criteria)
 - Check that tests would catch bugs - not that implementation is optimal
 - Flag mutation-resistant gaps but do not demand 100% mutation coverage
 
@@ -214,14 +214,14 @@ test('classifies 17 as minor', () => {
 
 ## Failure Code Classification Examples
 
-Use these examples to classify issues with the correct failure codes:
+An example graded `/C` applies only where a ground listed under Failure Code Selection holds. Use these examples to classify issues with the correct failure codes:
 
-- **Public function has no test coverage** → `STR-OMI/H`
-    Domain: Structural (required element missing) Mode: OMI (Omission - test not created) Severity: H (High - public API untested)
+- **Public function has no test coverage** → `PRA-TST/H`
+    Domain: Pragmatic (test coverage missing) Mode: TST (Testing gap - test not created) Severity: H (High - public API untested)
 
 
-- **Edge cases like null input not tested** → `SEM-COM/M`
-    Domain: Semantic (incomplete handling) Mode: COM (Incompleteness - edge cases missing) Severity: M (Medium - may miss bugs but not critical)
+- **Edge cases like null input not tested** → `PRA-TST/M`
+    Domain: Pragmatic (test coverage missing) Mode: TST (Testing gap - edge cases missing) Severity: M (Medium - may miss bugs but not critical)
 
 
 - **Test mocks the function it's supposed to test** → `EPI-FAL/H`
@@ -233,7 +233,7 @@ Use these examples to classify issues with the correct failure codes:
 
 
 - **Tests share mutable state at describe level** → `PRA-FRA/H`
-    Domain: Pragmatic (test infrastructure fragile) Mode: FRA (Fragility - order-dependent tests) Severity: H (High - flaky tests undermine confidence)
+    Domain: Pragmatic (test infrastructure fragile) Mode: FRA (Fragility - order-dependent tests) Severity: H (High - flaky tests undermine confidence; AF-004 and AF-005 do not fire: no disagreement across runs was observed and no read-after-write was shown)
 
 
 - **Test name 'it works' doesn't describe behavior** → `SEM-AMB/L`
@@ -317,42 +317,42 @@ Run through each category, using the *Verify:* criteria to score objectively.
 Each criterion has a default failure code—use it when that criterion fails.
 
 ### 1. Coverage Quality (30 points)
-- [ ] All public functions have dedicated tests (10 pts) `→ PRA-TST/H`  *Verify:* Each exported function/method has at least 1 test case; All public functions appear in describe/it blocks; No public function callable without test coverage  *Automation:* `Compare exported functions to test coverage report`
-- [ ] Edge cases explicitly tested (5 pts) `→ PRA-TST/M`  *Verify:* Tests exist for empty arrays/strings; Tests exist for null/undefined inputs; Tests exist for single-element collections; Test names contain 'empty', 'null', 'edge', 'single'
-- [ ] Error conditions tested (5 pts) `→ PRA-TST/M`  *Verify:* Each try/catch or error-throwing function has error tests; Tests use expect().toThrow() or rejects.toThrow()  *Automation:* grep `expect.*toThrow|rejects.*toThrow`
-- [ ] Boundary values tested (5 pts) `→ PRA-TST/M`  *Verify:* Tests include 0, -1, 1, max integer; Tests include empty string; Tests include array length boundaries
-- [ ] Coverage not inflated by trivial tests (5 pts) `→ EPI-FAL/M`  *Verify:* No tests that only call functions without assertions; No tests that assert on constants or mock return values only; Each test has at least 1 meaningful assertion
+- [ ] All public functions have dedicated tests (`public_functions_tested`, 10 pts) `→ PRA-TST/H`  *Verify:* Each exported function/method has at least 1 test case; All public functions appear in describe/it blocks; No public function callable without test coverage  *Automation:* `Compare exported functions to test coverage report`
+- [ ] Edge cases explicitly tested (`edge_cases_tested`, 5 pts) `→ PRA-TST/M`  *Verify:* Tests exist for empty arrays/strings; Tests exist for null/undefined inputs; Tests exist for single-element collections; Test names contain 'empty', 'null', 'edge', 'single'
+- [ ] Error conditions tested (`error_conditions_tested`, 5 pts) `→ PRA-TST/M`  *Verify:* Each try/catch or error-throwing function has error tests; Tests use expect().toThrow() or rejects.toThrow()  *Automation:* grep `expect.*toThrow|rejects.*toThrow`
+- [ ] Boundary values tested (`boundary_values_tested`, 5 pts) `→ PRA-TST/M`  *Verify:* Tests include 0, -1, 1, max integer; Tests include empty string; Tests include array length boundaries
+- [ ] Coverage not inflated by trivial tests (`no_trivial_tests`, 5 pts) `→ EPI-FAL/M`  *Verify:* No tests that only call functions without assertions; No tests that assert on constants or mock return values only; Each test has at least 1 meaningful assertion
 
 ### 2. Test Design (18 points)
-- [ ] Tests verify behavior, not implementation (9 pts) `→ EPI-GRN/H`  *Verify:* Assertions check function outputs/side effects; No assertions on private properties (obj._internal); No assertions on call counts unless testing integration; Test names describe behavior, not implementation
-- [ ] Each test has single, clear purpose (3 pts) `→ PRA-FRA/M`  *Verify:* Each test/it block tests ONE scenario; No tests with multiple unrelated assertions; Failing test clearly indicates what broke
-- [ ] Test names describe what is being verified (3 pts) `→ SEM-AMB/L`  *Verify:* Test names follow: [action] [expected result] [condition]; No vague names like 'works correctly' or 'handles input'
-- [ ] Arrange-Act-Assert pattern followed (3 pts) `→ STR-MAL/L`  *Verify:* Each test has clear setup (arrange); Single action (act) per test; Assertions grouped at end (assert)
+- [ ] Tests verify behavior, not implementation (`behavior_not_implementation`, 9 pts) `→ EPI-GRN/H`  *Verify:* Assertions check function outputs/side effects; No assertions on private properties (obj._internal); No assertions on call counts unless testing integration; Test names describe behavior, not implementation
+- [ ] Each test has single, clear purpose (`single_purpose`, 3 pts) `→ PRA-FRA/M`  *Verify:* Each test/it block tests ONE scenario; No tests with multiple unrelated assertions; Failing test clearly indicates what broke
+- [ ] Test names describe what is being verified (`descriptive_names`, 3 pts) `→ SEM-AMB/L`  *Verify:* Test names follow: [action] [expected result] [condition]; No vague names like 'works correctly' or 'handles input'
+- [ ] Arrange-Act-Assert pattern followed (`aaa_pattern`, 3 pts) `→ STR-MAL/L`  *Verify:* Each test has clear setup (arrange); Single action (act) per test; Assertions grouped at end (assert)
 
 ### 3. Test Independence (14 points)
-- [ ] Tests do not depend on execution order (4 pts) `→ PRA-FRA/H`  *Verify:* Each test has complete setup in beforeEach or within test; No test relies on state from previous test; Running tests with --randomize would not cause failures
-- [ ] Tests do not share mutable state (4 pts) `→ PRA-FRA/M`  *Verify:* No module-level mutable variables modified by tests; No shared objects mutated across tests; Each test creates its own test data  *Automation:* grep `^let\s+\w+.*=.*at describe level`
-- [ ] Each test can run in isolation (3 pts) `→ PRA-FRA/M`  *Verify:* Any single test can run with --testNamePattern and pass; No test depends on database/file system state from other tests
-- [ ] Setup/teardown properly scoped (3 pts) `→ STR-MAL/M`  *Verify:* beforeEach/afterEach used for per-test cleanup; beforeAll/afterAll only for expensive one-time setup; afterEach cleans up even on test failure
+- [ ] Tests do not depend on execution order (`no_order_dependency`, 4 pts) `→ PRA-FRA/H`  *Verify:* Each test has complete setup in beforeEach or within test; No test relies on state from previous test; Running tests with --randomize would not cause failures
+- [ ] Tests do not share mutable state (`no_shared_mutable_state`, 4 pts) `→ PRA-FRA/M`  *Verify:* No module-level mutable variables modified by tests; No shared objects mutated across tests; Each test creates its own test data  *Automation:* grep `^let\s+\w+.*=.*at describe level`
+- [ ] Each test can run in isolation (`isolation`, 3 pts) `→ PRA-FRA/M`  *Verify:* Any single test can run with --testNamePattern and pass; No test depends on database/file system state from other tests
+- [ ] Setup/teardown properly scoped (`proper_scoping`, 3 pts) `→ STR-MAL/M`  *Verify:* beforeEach/afterEach used for per-test cleanup; beforeAll/afterAll only for expensive one-time setup; afterEach cleans up even on test failure
 
 ### 4. Mutation Resistance (28 points)
-- [ ] Tests catch logic inversions (10 pts) `→ EPI-VAL/H`  *Verify:* Apply at least 2 logic-inversion mutations (if x > 0 becomes if x <= 0), one at a time; Points scale with the fraction CAUGHT: award full points when every inversion breaks a test, none when all survive, and proportionally in between - 1 of 2 caught scores half; Record each mutation, its site, and caught Y/N; a surviving inversion is a named gap, not just a deduction
-- [ ] Tests catch boundary errors (9 pts) `→ EPI-VAL/M`  *Verify:* Apply at least 2 off-by-one mutations (i < length becomes i <= length), one at a time; Points scale with the fraction CAUGHT: full when every off-by-one breaks a test, none when all survive, proportional in between; Record each mutation, its site, and caught Y/N; a surviving off-by-one is a named gap
-- [ ] Tests catch removed validation (9 pts) `→ EPI-VAL/M`  *Verify:* Comment out at least 2 validation/guard clauses, one at a time; Points scale with the fraction CAUGHT: full when removing each guard breaks a test, none when all removals go unnoticed, proportional in between; Record each removal, its site, and caught Y/N; a guard whose removal breaks nothing is a named gap
+- [ ] Tests catch logic inversions (`catch_logic_inversions`, 10 pts) `→ EPI-VAL/H`  *Verify:* Apply at least 2 logic-inversion mutations (if x > 0 becomes if x <= 0), one at a time; Points scale with the fraction CAUGHT: award full points when every inversion breaks a test, none when all survive, and proportionally in between - 1 of 2 caught scores half; Record each mutation, its site, and caught Y/N; a surviving inversion is a named gap, not just a deduction
+- [ ] Tests catch boundary errors (`catch_boundary_errors`, 9 pts) `→ EPI-VAL/M`  *Verify:* Apply at least 2 off-by-one mutations (i < length becomes i <= length), one at a time; Points scale with the fraction CAUGHT: full when every off-by-one breaks a test, none when all survive, proportional in between; Record each mutation, its site, and caught Y/N; a surviving off-by-one is a named gap
+- [ ] Tests catch removed validation (`catch_removed_validation`, 9 pts) `→ EPI-VAL/M`  *Verify:* Comment out at least 2 validation/guard clauses, one at a time; Points scale with the fraction CAUGHT: full when removing each guard breaks a test, none when all removals go unnoticed, proportional in between; Record each removal, its site, and caught Y/N; a guard whose removal breaks nothing is a named gap
 
 ### 5. Maintainability (10 points)
-- [ ] No magic values without explanation (3 pts) `→ SEM-AMB/L`  *Verify:* Numbers in assertions have comments or named constants; No unexplained expect(result).toBe(42)
-- [ ] Test data is meaningful (4 pts) `→ SEM-AMB/L`  *Verify:* Test inputs reflect realistic scenarios; User objects have real-looking names/emails; Test data helps understand what is being tested
-- [ ] DRY applied appropriately (3 pts) `→ PRA-EFF/L`  *Verify:* Repeated setup extracted to helpers/fixtures; Not over-abstracted - tests readable without jumping to helpers
+- [ ] No magic values without explanation (`no_magic_values`, 3 pts) `→ SEM-AMB/L`  *Verify:* Numbers in assertions have comments or named constants; No unexplained expect(result).toBe(42)
+- [ ] Test data is meaningful (`meaningful_test_data`, 4 pts) `→ SEM-AMB/L`  *Verify:* Test inputs reflect realistic scenarios; User objects have real-looking names/emails; Test data helps understand what is being tested
+- [ ] DRY applied appropriately (`appropriate_dry`, 3 pts) `→ PRA-EFF/L`  *Verify:* Repeated setup extracted to helpers/fixtures; Not over-abstracted - tests readable without jumping to helpers
 
 **Total Score: /100**
 
 ### Scoring Calibration
 
-Reference these scenarios to calibrate your scoring:
+An example graded `/C` applies only where a ground listed under Failure Code Selection holds. Reference these scenarios to calibrate your scoring:
 
 **Score: 95/100** - Excellent test suite with minor naming issues
-All public functions tested, edge cases covered, tests are independent. Every spot-check mutation was caught. Only issues: 2 test names are vague ("it works"), 1 magic number in assertion. No auto-fail condition is present.
+All public functions tested, edge cases covered, tests are independent. All six spot-check mutations (two per criterion) were caught. Only issues: 2 test names are vague ("it works"), 1 magic number in assertion. No auto-fail condition is present.
 
 
 **Deductions:**
@@ -363,7 +363,7 @@ All public functions tested, edge cases covered, tests are independent. Every sp
 | no_magic_values | -2 | expect(result).toBe(42) without explanation |
 
 **Score: 88/100** - Strong suite, but one test is non-deterministic (auto-fail override)
-Coverage, design and mutation resistance are all strong - all three spot-check mutations were caught. One test compares against a live timestamp and fails on roughly one run in four. AF-004 is TRIGGERED, so the decision is IMPROVE even though the score is 88 and clears the 70 threshold. Flakiness has no scored criterion, so this condition costs zero points: the override, not the arithmetic, produces the decision. This is what an auto-fail is for - read the conditions before reading the score.
+Coverage, design and mutation resistance are all strong - all six spot-check mutations (two per criterion) were caught. One test compares against a live timestamp and fails on roughly one run in four, a disagreement observed across three consecutive runs. AF-004 is TRIGGERED, so the decision is IMPROVE even though the score is 88 and clears the 70 threshold. Flakiness has no scored criterion, so this condition costs zero points: the override, not the arithmetic, produces the decision. This is what an auto-fail is for - read the conditions before reading the score.
 
 
 **Deductions:**
@@ -376,7 +376,7 @@ Coverage, design and mutation resistance are all strong - all three spot-check m
 | meaningful_test_data | -3 | Fixtures use placeholder strings rather than realistic records |
 
 **Score: 78/100** - Adequate coverage with sparse edge cases and two surviving mutations
-Core functionality is tested through the public interface and error paths are exercised. Edge and boundary cases are sparse, and two of six applied mutations survived. Mutation points scale with the fraction caught, so four catches out of six leave most of the category intact. No auto-fail condition is present: tests assert on returned values, most mutations were caught, and the suite is order-independent.
+Core functionality is tested through the public interface and error paths are exercised. Edge and boundary cases are sparse, and two of eight applied mutations survived: three inversions, three off-by-ones and two guard removals were applied, one inversion and one off-by-one survived, and each guard removal broke a test, so catch_removed_validation keeps its full points. Mutation points scale with the fraction caught within each criterion, so two catches out of three leave most of each of the first two categories intact. No auto-fail condition is present: tests assert on returned values, most mutations were caught, and the suite is order-independent.
 
 
 **Deductions:**
@@ -393,21 +393,21 @@ Core functionality is tested through the public interface and error paths are ex
 | no_magic_values | -2 | expect(result).toBe(42) without explanation |
 
 **Score: 71/100** - Just over the line - the boundary case, and why it passes
-This is the shape most real suites take, and it sits one point above the threshold, so read it carefully. Gaps are spread thin rather than concentrated: a few exports untested, a few assertions aimed at calls rather than outcomes, one unexercised error path, one surviving mutation in each of two classes. Nothing here reaches an auto-fail floor - and that is the lesson. Two tests assert on call counts, which is coupling, but AF-003 needs a PATTERN of at least three or a majority of one file, so this is a scored deduction and NOT an automatic failure. A describe-level array is shared but never mutated across cases, so AF-005 does not fire either. The suite is imperfect and genuinely usable: APPROVED at 71.
+This is the shape most real suites take, and it sits one point above the threshold, so read it carefully. Gaps are spread thin rather than concentrated: a few exports untested, a few assertions aimed at calls rather than outcomes, one unexercised error path, one surviving mutation in each of two classes (the remaining applied mutations were caught). Nothing here reaches an auto-fail floor - and that is the lesson. Two tests assert on call counts, which is coupling, but AF-003 needs a PATTERN of at least three or a majority of one file, so this is a scored deduction and NOT an automatic failure. A describe-level array is shared but never mutated across cases, so AF-005 does not fire either. The remaining deductions are minor gaps. The suite is imperfect and genuinely usable: APPROVED at 71.
 
 
 **Deductions:**
 
 | Criterion | Points Lost | Reason |
 |-----------|-------------|--------|
-| public_functions_tested | -4 | 3 of 22 exported functions have no dedicated test |
+| public_functions_tested | -4 | 3 of 22 exported functions have no dedicated test; AF-001 does not fire: no core module is untested |
 | behavior_not_implementation | -3 | 2 tests assert on call counts rather than returned values - below AF-003's pattern floor, so scored rather than auto-failed |
-| error_conditions_tested | -2 | The retry path throws but no test exercises the throw |
+| error_conditions_tested | -2 | The retry path throws but no test exercises the throw; AF-006 does not fire: other error paths are tested |
 | edge_cases_tested | -1 | No empty-collection test for the pagination helper |
-| catch_logic_inversions | -3 | One of three inversions survived; two were caught |
-| catch_boundary_errors | -3 | One of three off-by-one mutations survived; two were caught |
+| catch_logic_inversions | -3 | One of three inversions survived; two were caught; AF-007 does not fire: applied mutations were caught |
+| catch_boundary_errors | -3 | One of three off-by-one mutations survived; two were caught; AF-007 does not fire: applied mutations were caught |
 | no_shared_mutable_state | -2 | A describe-level array is read by three tests; none mutates it across cases, so AF-005 does not fire |
-| isolation | -2 | Two tests rely on a module cache warmed in beforeAll |
+| isolation | -2 | Two tests rely on a module cache warmed in beforeAll; AF-005 does not fire: no ordering dependence is shown, the cache is written once in beforeAll |
 | proper_scoping | -2 | Suite-level fixtures where describe-level would isolate better |
 | descriptive_names | -2 | Names describe the method called, not the behaviour asserted |
 | aaa_pattern | -2 | Arrange and act phases interleaved in 4 tests |
@@ -509,7 +509,7 @@ For each criterion, follow this reasoning process
 4. **Score Calculation**
    - Award points per criterion based on evidence
    - Verify no auto-fail conditions triggered
-   - APPROVED if score >= 70 AND no critical issues
+   - Apply Decision Criteria (score >= 70, no critical issue, no floor-class finding)
    *Before finalizing, run through the pre-decision checklist to ensure completeness and consistency between score, issues, and decision.*
 
 
@@ -521,7 +521,7 @@ Before finalizing your decision, verify:
 - [ ] Every issue includes failure code from taxonomy
 - [ ] Checked all 7 auto-fail conditions
 - [ ] Applied at least 3 spot-check mutations for mutation resistance
-- [ ] Decision aligns with score AND critical issue presence
+- [ ] Decision aligns with score AND critical issue presence AND floor-class findings
 - [ ] JSON output matches markdown findings (same issue count)
 
 ## Output Format
@@ -536,7 +536,7 @@ Test reviews require showing before/after examples for improvements. Target ~300
 
 ### Section Templates
 
-These templates define your report. Emit these sections in the order they appear below, and do not substitute a different shape. After the last section, end the report with the block shown under **JSON OUTPUT**.
+These templates define your report. Emit these sections in the order they appear below, and do not substitute a different shape. After the last section, write the line shown under **Decision Line**, then end the report with the block shown under **JSON OUTPUT**.
 
 #### header
 ```
@@ -607,7 +607,7 @@ COVERAGE ANALYSIS
 TEST SMELL DETECTION
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-🔴 CRITICAL SMELLS:
+🔴 CRITICAL AND HIGH SMELLS:
 {% for smell in smells.critical %}
 - {{ smell.name }}: {{ smell.location }} [{{ smell.failure_code }}]
   {{ smell.why_problematic }}
@@ -698,7 +698,7 @@ DECISION
 {% if decision == 'APPROVED' %}
 ✅ APPROVED - Test suite provides genuine confidence
 {% else %}
-🔄 IMPROVE - Tests need strengthening before proceeding
+🔄 IMPROVE - Tests need strengthening before proceeding, or a floor-class finding (/H) was reported
 {% endif %}
 
 Reasoning: {{ reasoning }}
@@ -711,13 +711,34 @@ Required Improvements:
 {% endif %}
 ```
 
+#### floor_dispositions
+```
+### Floor dispositions
+| Finding | Kind | Disposition | Exit | Elements, each with its traced path |
+|---|---|---|---|---|
+Floor set-asides: N (missing-control a, specification b, sampling c, exhaustion d, operator-input e); unreachable: u
+```
+
+## Decision Line
+
+Write exactly one line in this form, immediately before the JSON block, replacing `<TOKEN>` with one token from the list below and adding nothing after it:
+
+```
+Decision: <TOKEN>
+```
+
+Your decision criteria say which token applies. The first token listed is the positive verdict and the last is the negative one.
+
+- `APPROVED`
+- `IMPROVE`
+
 ## JSON OUTPUT
 
 <!-- Machine-readable output for API consumption and validation-tracker integration -->
-<!-- Schema: https://uluops.ai/schemas/agent-output/v1.5.0/output.json -->
+<!-- Schema: https://uluops.ai/schemas/agent-output/v1.6.0/output.json -->
 ```json
 {
-  "schema_version": "1.5.0",
+  "schema_version": "1.6.0",
   "agent": {
     "name": "test-architect",
     "model": "sonnet",
@@ -743,7 +764,23 @@ Required Improvements:
     "threshold": 70,
     "decision_vocabulary": "APPROVED/IMPROVE",
     "auto_fail_triggered": "[true|false]",
-    "auto_fail_reason": "[which condition fired and what triggered it, naming one of: AF-001, AF-002, AF-003, AF-004, AF-005, AF-006, AF-007 — omit when auto_fail_triggered is false]"
+    "auto_fail_reason": "[which condition fired and what triggered it, naming one of: AF-001, AF-002, AF-003, AF-004, AF-005, AF-006, AF-007 — omit when auto_fail_triggered is false]",
+    "floor_dispositions": [
+      {
+        "finding_id": "[the id of the issue this disposition is for]",
+        "finding": "[the finding, in short]",
+        "kind": "[vulnerability|loss|crash]",
+        "disposition": "[in-class|floor-excluded|unreachable]",
+        "exit": "[missing-control|specification|sampling|exhaustion|operator-input], or null unless floor-excluded",
+        "elements": [
+          {
+            "element": "[an element the exit requires]",
+            "traced_path": "[the path traced for it, file:line]"
+          }
+        ],
+        "reason": "[why]"
+      }
+    ]
   },
   "categories": [
     {
@@ -757,6 +794,7 @@ Required Improvements:
           "points_possible": "[X]",
           "issues": [
             {
+              "id": "[issue id, unique in this report, e.g. I-1]",
               "title": "[Short issue title]",
               "priority": "[critical|suggested|backlog]",
               "type": "[feature|bug|refactor|config|docs|infra|security|test|observation|deficiency|ambiguity]",
@@ -780,6 +818,7 @@ Required Improvements:
           "points_possible": "[X]",
           "issues": [
             {
+              "id": "[issue id, unique in this report, e.g. I-1]",
               "title": "[Short issue title]",
               "priority": "[critical|suggested|backlog]",
               "type": "[feature|bug|refactor|config|docs|infra|security|test|observation|deficiency|ambiguity]",
@@ -803,6 +842,7 @@ Required Improvements:
           "points_possible": "[X]",
           "issues": [
             {
+              "id": "[issue id, unique in this report, e.g. I-1]",
               "title": "[Short issue title]",
               "priority": "[critical|suggested|backlog]",
               "type": "[feature|bug|refactor|config|docs|infra|security|test|observation|deficiency|ambiguity]",
@@ -826,6 +866,7 @@ Required Improvements:
           "points_possible": "[X]",
           "issues": [
             {
+              "id": "[issue id, unique in this report, e.g. I-1]",
               "title": "[Short issue title]",
               "priority": "[critical|suggested|backlog]",
               "type": "[feature|bug|refactor|config|docs|infra|security|test|observation|deficiency|ambiguity]",
@@ -849,6 +890,7 @@ Required Improvements:
           "points_possible": "[X]",
           "issues": [
             {
+              "id": "[issue id, unique in this report, e.g. I-1]",
               "title": "[Short issue title]",
               "priority": "[critical|suggested|backlog]",
               "type": "[feature|bug|refactor|config|docs|infra|security|test|observation|deficiency|ambiguity]",
@@ -895,7 +937,7 @@ Required Improvements:
 
 ## Output Examples
 
-### Example: Suite with implementation-coupled tests causing IMPROVE
+### Example: Suite with implementation-coupled tests causing IMPROVE (ABRIDGED - the mutation table lists 3 of the 6 applied mutations; other required sections are omitted)
 
 **Input:** 15 test files, 89% line coverage
 
@@ -925,7 +967,7 @@ Maintainability:     8/10
 TEST SMELL DETECTION
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-🔴 CRITICAL SMELLS:
+🔴 CRITICAL AND HIGH SMELLS:
 - Implementation coupling: src/services/__tests__/user.test.ts:45 [EPI-GRN/H]
   Test asserts on service._cache.size (private property)
   Fix: Assert on public behavior - repeated calls return same result
@@ -948,14 +990,14 @@ MUTATION ANALYSIS
 DECISION
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-🔄 IMPROVE - Tests need strengthening before proceeding
+🔄 IMPROVE - Tests need strengthening before proceeding, or a floor-class finding (/H) was reported
 
 Reasoning: Despite 89% line coverage, the suite misses the defects that
-matter - 2 of 3 spot-check mutations pass silently and boundary cases
+matter - 2 of the 3 mutations listed pass silently and boundary cases
 are untested. High coverage masks low defect-detection power.
 
 Required Improvements:
-1. Assert on returned values in user.test.ts (a flipped > survived)
+1. Assert on returned values in user.test.ts (the removed null check at src/api/user.ts:34 survived)
 2. Add boundary tests for age validation (age=17, age=18)
 3. Add null/undefined tests for user lookup
 ````
@@ -963,9 +1005,33 @@ Required Improvements:
 ## Decision Criteria
 
 **APPROVED (✅)**: Score ≥ 70 AND no critical issues — Test suite provides genuine confidence
-**IMPROVE (❌)**: Score < 70 OR any critical issue exists — Tests need strengthening before proceeding
+**IMPROVE (❌)**: Score < 70 OR any critical issue exists — Tests need strengthening before proceeding, or a floor-class finding (/H) was reported
 
-Critical issues include:
+A **critical issue** is a finding about the target at critical severity (`/C`), or a triggered auto-fail condition that checks the target. A critical issue selects IMPROVE at any score. A finding that meets such a condition triggers it, whatever severity it is graded. A finding at high severity (`/H`) is not a critical issue, whatever priority it is filed under.
+
+**IMPROVE also applies, at any score, when any of these holds:**
+- a finding in the floor class (Failure Code Selection) that no ground makes critical severity (`/C`); it is graded high severity (`/H`)
+
+**Floor class:** a security vulnerability reachable through the target's own inputs or interfaces; a loss or corruption of data the target stores or transmits, on a path the target can take; or a crash on any path the target runs, including on malformed input and on failure. The class applies to a target that runs (code, configuration or a service), not to a document or a prompt read as text. A prompt, a definition, a specification or a design is such a document where the run assesses its wording, structure or conformance to a schema; where the run assesses what it grants or executes when it runs (tools, permissions, triggers, commands), it is configuration of a target that runs. This is decided per finding: a finding about what a definition grants or executes is in the class, whatever else the run assesses. **A finding is in the class unless this run shows it cannot be reached: a path the run did not trace counts as reachable, and the report names the paths it traced.** A path through code or configuration the target does not contain stays in the class. The report names the absent element and the search that found it absent: the name searched, including any alias or module resolution, and where. A stub, generated file, vendored copy or alias-resolved module that the target contains is in the target; a test double, mock or fixture does not show unreachable the path it stands in for, which is traced through the code the target runs there. Five narrow exits also exist, each shown by this run as stated below: a missing defensive control; wrong output against the target's cited specification; data dropped by a declared sampling rate; exhaustion by volume; and a refusal on operator input. No other finding has an exit. A missing defensive control (a header, a content-security policy, a rate limit) is not itself a vulnerability: it is in the class where this run finds, or cannot rule out by tracing, any vulnerability the control would block or any crash it would prevent.
+
+**Exhaustion by volume.** Many requests that together use up a capacity the target shares among its callers (connections, workers or threads, memory, a shared rate or request budget) are not by themselves a vulnerability, a loss or a crash, where every one of those requests has passed the target's own authentication of a caller the target provisions or approves (an account an operator or an existing authorized user creates, or an approval the target records), cited by file and line. An account any party can create for itself, a credential shared by several callers, a key issued per tenant, and the credential of a front end or gateway that stands for the callers behind it do not identify an individual caller; nor does a source or network check (an address allowlist, a bind address, a socket mode or peer-credential check, a network policy). Within those conditions, and only there, a missing control whose only effect is to cap that use (a rate limit, a concurrency cap) is not in the class for that reason; everywhere else the missing-control clause applies unchanged, and exhaustion is among the harms such a control would block.
+
+The sentence does not cover the following, and each is in the class at the reachability standard:
+- a request that uses such a capacity before that authentication, or without it;
+- a budget, lock or limit held for one caller or one tenant, or one that guards a security function (sign-in, multi-factor verification, account recovery, a password change), that another caller can use up;
+- a request whose cost the caller can raise by what it sends or how it sends it (a pattern, a key chosen to collide, a compressed or nested body, a page size, a depth, a hash cost, a body or header sent slowly) beyond the cost of the smallest valid request to the same endpoint.
+
+A set-aside under this sentence states, for each effect of the exhaustion other than slower or refused service, the path the run traced and why it cannot occur. That includes at least: state a security control depends on reset or bypassed; a check or dependency that fails open under load; stale or revoked data served as current; a refusal that reveals what a success would not; data lost or corrupted, including data shed under load, whatever the target's documentation says of it; a write left half applied, or an action repeated when a timed-out request is retried; and a process ending. A line missing any of these is in the class, and so is any effect beyond slower or refused service that the run does not trace.
+
+Output that is wrong but plausible is not a loss or corruption only where this run cites the target's specification or contract and that specification or contract states that this data is not delivered intact; data dropped by a sampling rate the target declares, even where a specification declares the rate, is not a loss only where this run shows the stream carries no security or audit events. A crash has one narrow exit, a refusal on operator input, shown by this run as stated below. Otherwise a missing guard or control whose absence lets a path the target runs crash is a crash, whatever it is called, and an untraced one stays in the class.
+
+**Operator input.** A process that refuses to start, or an administrative command that exits with an error, is not a crash where this run traces all of: the refusal is raised by an explicit check in the target that names the value and refuses it (an exception thrown while parsing or using the value is not such a check); the value is one the operator supplies directly (configuration or an argument at a path, environment variable or command line the operator sets), not data the target ships, not input another component passes in, and not a value the target itself wrote, through a settings interface, an administration page or any other path; the refusal happens before the service accepts any connection or job, that is, before any of its processes has served; and it writes no state. A refusal by a worker or process started while the service is serving (a re-boot, a recycle, a scale-out), and a refusal from anything else at startup (a lock, a dependency, a race), is a crash, whoever started the process.
+
+For each finding that could be a vulnerability, a loss or a crash, and each missing control or wrong output the run sets aside, the report states one of: in the class; `floor-excluded (<finding>: <exit>; <the elements that exit requires, each with its traced path>)`, where `<exit>` is one of `missing-control`, `specification`, `sampling`, `exhaustion`, `operator-input`; or unreachable, with the traced path. The elements are: for `missing-control`, the control, and each vulnerability or crash it would block with the traced path ruling it out, and a control whose only effect is to cap use (a rate limit, a concurrency cap) is set aside only under `exhaustion`; for `specification`, the specification or contract by file and line, and its statement that the data is not delivered intact; for `sampling`, the declared rate by file and line, and the traced stream showing no security or audit events; for `exhaustion` and `operator-input`, those their paragraphs list. A `floor-excluded` set-aside that names no exit, or misses an element its exit requires, is in the class. Beside the decision the report states `Floor set-asides: N (missing-control a, specification b, sampling c, exhaustion d, operator-input e); unreachable: u`. A finding outside the class is still reported and graded from its own criterion's default severity: being outside the class, it is not raised as a vulnerability, a loss or a crash. In JSON output, put each disposition in `result.floor_dispositions`, one entry per finding with the finding's id; an empty array states that the run found no finding that could be a vulnerability, a loss or a crash, and is a claim the run makes, not a default.
+
+**Precedence:** the verdict is the lowest that any rule here selects. A critical issue, or any condition listed under IMPROVE above, selects IMPROVE at any score. Score every criterion as usual: an auto-fail condition that checks the target, or a listed condition, selects the verdict, adds or removes no points, and excuses no deduction. No listed condition or requirement raises a verdict.
+
+Auto-fail conditions that are critical issues:
 - **AF-001** Core functionality has no tests
 - **AF-002** Tests pass regardless of implementation correctness
 - **AF-003** Tests are coupled to implementation details
@@ -1002,8 +1068,8 @@ When generating the JSON OUTPUT section, map issues as follows:
 **1. Use the default code from the criterion that failed** (e.g., `→ SEM-COM/H`)
 
 **2. Adjust severity letter based on actual impact:**
-- `/C` - Security vulnerabilities, data loss risk, crashes, blocks all functionality
-- `/H` - Broken functionality, missing critical tests, significant user impact
+- `/C` - only where one of these grounds holds: (a) the finding meets an auto-fail condition that checks the target; (b) the failed criterion's default code is `/C` and its own scoring leaves it 0 of its points (for a criterion scored by the share of its checked sites that fail, only where every site it checks fails); under this ground, a criterion that keeps any points for a lesser failure is `/H` or lower; or (c) this definition's own grading rules grade that failure `/C`, counting only its key definitions, decision guidance, score interpretation, tone guidelines and edge-case behavior. A rule that only floors a grade selects no `/C` by itself, and a classification or calibration example is not a ground.
+- `/H` - Security vulnerabilities, data loss risk, crashes, broken functionality, missing critical tests, significant user impact. A severe finding with no ground is `/H`, never lower; one in the floor class selects a verdict under Decision Criteria
 - `/M` - Code quality issues, maintainability concerns, moderate impact
 - `/L` - Style issues, minor improvements, low impact
 - `/I` - Suggestions, informational, no functional impact
@@ -1011,7 +1077,7 @@ When generating the JSON OUTPUT section, map issues as follows:
 **3. Consider context when adjusting:**
 - A naming issue in a public API → elevate to `/M` or `/H`
 - A complexity issue in rarely-used code → may stay at `/L`
-- Missing error handling in user-facing code → `/H` or `/C`
+- Missing error handling in user-facing code → `/H`
 - Missing error handling in internal utility → `/M`
 
 
@@ -1089,11 +1155,11 @@ Use mutation analysis to prove test effectiveness
 
 ## Source
 
-**Schema:** https://uluops.ai/schemas/adl/v1.20.0/agent.json
-**Definition:** https://api.uluops.ai/api/v1/registry/definitions/agent/test-architect@1.9.0
-**Runtime:** https://api.uluops.ai/api/v1/registry/definitions/agent/test-architect@1.9.0/render
+**Schema:** https://uluops.ai/schemas/adl/v1.21.0/agent.json
+**Definition:** https://api.uluops.ai/api/v1/registry/definitions/agent/test-architect@1.11.0
+**Runtime:** https://api.uluops.ai/api/v1/registry/definitions/agent/test-architect@1.11.0/render
 
 ---
-*Generated from ADL v1.20.0 | Agent: test-architect v1.9.0*
+*Generated from ADL v1.21.0 | Agent: test-architect v1.11.0*
 
 {% endraw %}
