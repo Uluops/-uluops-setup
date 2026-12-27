@@ -30,6 +30,7 @@ const META_FILENAME = "meta.json";
 const DEFAULT_MAX_AGE_MS = 30 * 60 * 1000; // 30 min
 const DEFAULT_WAIT_MS = 0;
 const POLL_INTERVAL_MS = 500;
+const META_GRACE_MS = 250;
 
 export interface LockHandle {
   release(): Promise<void>;
@@ -207,7 +208,7 @@ async function inspectHeldLock(
   maxAgeMs: number,
 ): Promise<Verdict> {
   const metaPath = join(lockDir, META_FILENAME);
-  let raw: string;
+  let raw: string | null;
   try {
     raw = await readFile(metaPath, "utf-8");
   } catch (err) {
@@ -220,26 +221,24 @@ async function inspectHeldLock(
         reason: `meta.json unreadable (${err instanceof Error ? err.message : String(err)})`,
       };
     }
-    // Genuinely missing meta: usually a crashed holder — but also the
-    // window between the winner's mkdir and its meta write. Grace-recheck:
-    // a race resolves in milliseconds, a crash leaves it missing forever.
-    await new Promise((r) => setTimeout(r, 250));
+    raw = null;
+  }
+
+  let meta = parseMeta(raw);
+  if (meta === null) {
+    // Missing, empty or half-written meta: usually a crashed holder, but also
+    // the window between the winner's mkdir and the end of its meta write
+    // (writeFile creates the file empty, then fills it). Grace-recheck: a race
+    // resolves in milliseconds, a crash leaves it that way forever. Calling
+    // an empty file stale at once let a second run take a live lock.
+    await sleep(META_GRACE_MS);
     try {
       raw = await readFile(metaPath, "utf-8");
     } catch {
       return { kind: "stale", reason: "missing-meta" };
     }
-  }
-
-  let meta: LockMeta;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!isLockMeta(parsed)) {
-      return { kind: "stale", reason: "malformed-meta" };
-    }
-    meta = parsed;
-  } catch {
-    return { kind: "stale", reason: "invalid-json" };
+    meta = parseMeta(raw);
+    if (meta === null) return { kind: "stale", reason: "malformed-meta" };
   }
 
   if (Date.now() - meta.startedAt > maxAgeMs) {
@@ -254,6 +253,16 @@ async function inspectHeldLock(
   }
 
   return { kind: "live", meta };
+}
+
+function parseMeta(raw: string | null): LockMeta | null {
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return isLockMeta(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 function isLockMeta(value: unknown): value is LockMeta {

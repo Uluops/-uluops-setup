@@ -21,6 +21,7 @@ All notable changes to `@uluops/setup` will be documented in this file.
 
 - **Different API keys in the two MCP entries are kept** (tracker 0170a241). Setup wrote its one key to both, so a registry entry with a publishing account's key silently got the tracker's, and publishing was refused later. The run now names the entries that keep another key. Two equal keys, or a lone entry, are still updated, and the run says when it replaced a different key. **If you use two keys and renew one, edit that entry yourself:** setup cannot tell which one the new key replaces.
 - **Your own agent or command under a bundled name is kept and named** (tracker 166b45d8): a file without the `*Generated from …*` line, or with another definition's. It was replaced without a word. It no longer triggers the overwrite prompt on a first install either. Still replaced: an empty file; a file setup itself wrote; and a file recorded by a setup older than 0.26.0, which kept no record of the content (named in the output).
+- **Two setup runs started at the same moment can no longer both hold the install lock** because the second read the first's lock file while it was still being written. An empty or half-written lock file is now read again after 250 ms before it is treated as left over from a crash, as a missing one already was.
 
 ## [0.26.0] - 2026-12-26
 

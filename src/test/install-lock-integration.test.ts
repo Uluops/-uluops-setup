@@ -29,18 +29,17 @@ beforeEach(async () => {
   lockDir = join(tmpDir, "install.lock");
   scriptPath = join(tmpDir, "acquire-and-hold.mjs");
 
-  // A tiny script that acquires the lock, holds it for ~600ms, releases, and
-  // exits 0. On lock-held failure, prints LOCK_HELD and exits 2.
+  // A tiny script that acquires the lock, holds it until its stdin closes,
+  // releases, and exits 0. On lock-held failure, prints LOCK_HELD and exits 2.
   const script = `
 import { acquireInstallLock, InstallLockHeldError } from "${COMPILED_LOCK_MODULE.replace(/\\/g, "\\\\")}";
 
 const lockDir = process.argv[2];
-const holdMs = Number(process.argv[3]) || 600;
 
 try {
   const handle = await acquireInstallLock({ lockDir, waitMs: 0 });
   console.log("ACQUIRED:" + process.pid);
-  await new Promise((r) => setTimeout(r, holdMs));
+  await new Promise((r) => process.stdin.on("end", r).resume());
   await handle.release();
   console.log("RELEASED:" + process.pid);
   process.exit(0);
@@ -70,40 +69,48 @@ interface ChildResult {
   stderr: string;
 }
 
-function runChild(holdMs: number, delayMs = 0): Promise<ChildResult> {
-  return new Promise((resolveResult, rejectResult) => {
-    const start = (): void => {
-      const child = spawn(
-        process.execPath,
-        [scriptPath, lockDir, String(holdMs)],
-        { stdio: ["ignore", "pipe", "pipe"] },
-      );
-      let stdout = "";
-      let stderr = "";
-      child.stdout.on("data", (d) => {
-        stdout += String(d);
-      });
-      child.stderr.on("data", (d) => {
-        stderr += String(d);
-      });
-      child.on("error", rejectResult);
-      child.on("exit", (code) => {
-        resolveResult({ code, stdout, stderr });
-      });
-    };
-    if (delayMs > 0) setTimeout(start, delayMs);
-    else start();
+interface RunningChild {
+  /** Resolves once the child has printed something, or has exited. */
+  reported: Promise<void>;
+  result: Promise<ChildResult>;
+  letGo(): void;
+}
+
+function runChild(): RunningChild {
+  const child = spawn(process.execPath, [scriptPath, lockDir], {
+    stdio: ["pipe", "pipe", "pipe"],
   });
+  let stdout = "";
+  let stderr = "";
+  child.stderr.on("data", (d) => {
+    stderr += String(d);
+  });
+  const result = new Promise<ChildResult>((resolveResult, rejectResult) => {
+    child.on("error", rejectResult);
+    child.on("close", (code) => resolveResult({ code, stdout, stderr }));
+  });
+  const reported = new Promise<void>((resolveReported) => {
+    child.stdout.on("data", (d) => {
+      stdout += String(d);
+      resolveReported();
+    });
+    child.on("close", () => resolveReported());
+  });
+  return { reported, result, letGo: () => child.stdin.end() };
 }
 
 describe("install-lock OS-level concurrency", () => {
   it("two concurrent child processes serialize — one acquires, one gets InstallLockHeldError", async () => {
-    // First child holds the lock for ~600ms. Second child starts 100ms later
-    // (lock is held), waitMs=0 → fails fast.
-    const [first, second] = await Promise.all([
-      runChild(600, 0),
-      runChild(600, 100),
-    ]);
+    // The first child holds the lock until told to let go, and is told only
+    // after the second has finished. A fixed hold time made this fail on a
+    // busy machine: the second started after the first had released.
+    const one = runChild();
+    await one.reported;
+    const two = runChild();
+    two.letGo();
+    const second = await two.result;
+    one.letGo();
+    const first = await one.result;
 
     // Exactly one acquired, one was held.
     const outcomes = [first, second].map((r) => ({

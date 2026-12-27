@@ -112,6 +112,20 @@ describe("acquireInstallLock", () => {
     await handle.release();
   });
 
+  it.each(["", '{"pid":'])("does not take a live lock whose meta is still being written (%j)", async (partial) => {
+    await mkdir(lockDir, { recursive: true });
+    const metaPath = join(lockDir, "meta.json");
+    await writeFile(metaPath, partial);
+    const attempt = acquireInstallLock({ lockDir }).then(
+      () => "acquired",
+      (err: unknown) => err,
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    const meta = { pid: process.pid, hostname: hostname(), startedAt: Date.now() };
+    await writeFile(metaPath, JSON.stringify(meta));
+    expect(await attempt).toBeInstanceOf(InstallLockHeldError);
+  });
+
   it("reclaims a lock dir with no meta file at all", async () => {
     await mkdir(lockDir);
     // No meta.json.
