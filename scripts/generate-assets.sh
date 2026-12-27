@@ -50,6 +50,7 @@ cd "$WORKFLOWS_REPO"
 
 # --- Starter pack: agents that ship with setup ---
 AGENTS=(
+  adoption-drift-detector
   anxiety-reader
   api-contract-validator
   aristotle-analyst
@@ -57,12 +58,32 @@ AGENTS=(
   aristotle-forecaster
   aristotle-validator
   assumption-excavator
+  austin-validator
+  bored-observer
+  circumvention-forecaster
   code-auditor
   code-optimizer
   code-validator
+  contradiction-detector
+  data-science
+  data-science-analyst
+  dieter-rams-analyst
+  dignaga-dharmakirti-analyst
   docs-validator
+  dx-validator
+  epicurus-analyst
+  executor
+  experiment-design
   frontend-validator
+  heidegger-analyst
+  hume-analyst
+  husserl-analyst
+  laozi-analyst
+  logic-error-detector
+  machiavelli-analyst
   mcp-validator
+  open-analyst
+  perverse-outcome-detector
   pre-implementation-architect
   prompt-engineer
   prompt-pattern-analyzer
@@ -71,13 +92,17 @@ AGENTS=(
   public-interface-validator
   release-readiness
   security-analyst
+  sql-validator
   test-architect
+  trust-boundary-cartographer
   type-safety-validator
+  wittgenstein-analyst
   workflow-synthesis
 )
 
 # --- Starter pack: agent commands (CDL) ---
 AGENT_COMMANDS=(
+  adoption-drift-detector
   anxiety-reader
   api-contract
   architect
@@ -87,20 +112,42 @@ AGENT_COMMANDS=(
   aristotle-validator
   assumption-excavator
   audit
-  validate
+  austin-validator
+  bored-observer
+  circumvention-forecaster
+  contradiction-detector
+  data-science
+  data-science-analyst
+  dieter-rams-analyst
   docs-validate
+  dx-validate
+  epicurus-analyst
+  executor
+  experiment-design
   frontend
+  heidegger-analyst
+  hume-analyst
+  husserl-analyst
+  laozi-analyst
+  logic-error-detector
+  machiavelli-analyst
   mcp-validate
+  open-analyst
   optimize
   pattern-analyzer
+  perverse-outcome-detector
   prompt-quality
   prompt-security
   prompt-validate
   public-interface
   release
   security
+  sql-validate
   test-review
+  trust-boundary-cartographer
   type-safety
+  validate
+  wittgenstein-analyst
   workflow-synthesis
 )
 
@@ -108,7 +155,7 @@ AGENT_COMMANDS=(
 WORKFLOWS=(post-implementation pre-implementation prompt-audit)
 
 # --- Starter pack: pipelines (PDL) ---
-PIPELINES=(aristotle-pipeline prompt-audit ship)
+PIPELINES=(aristotle-pipeline consumer-validate post-implementation pre-implementation prompt-audit ship)
 
 # --- Harness configurations ---
 # Format: harness:model:agent_ext:has_commands

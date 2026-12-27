@@ -136,6 +136,16 @@ describe("printAgentList", () => {
       expect(out).toMatch(new RegExp(`/workflows:${n} .*/pipelines:${n}\\)`));
     }
   });
+
+  it("keeps a space after every command name, and the MODEL column under its heading", async () => {
+    await printAgentList();
+    const lines = output().split("\n");
+    const rows = lines.filter((l) => l.includes("/agents:"));
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.filter((l) => !/\/agents:[a-z0-9-]+ /.test(l))).toEqual([]);
+    const model = lines.find((l) => l.includes("MODEL"))!.indexOf("MODEL");
+    expect(rows.filter((l) => !/^ \S/.test(l.slice(model - 1)))).toEqual([]);
+  });
 });
 
 describe("printSetupSummary — single-harness declined", () => {

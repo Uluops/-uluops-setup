@@ -11,7 +11,13 @@ All notable changes to `@uluops/setup` will be documented in this file.
 ### Added
 
 - **`--replace-newer`** overwrites installed agents and commands that are newer than the bundled ones, naming each with both versions. Without it they are kept.
-- **`/pipelines:prompt-audit`**, with the `prompt-security-analyst` agent its first gate runs and that agent's `/agents:prompt-security` command. The LEGACY `/workflows:prompt-audit` named that agent too, and it was not installed.
+- **25 more agents and 28 more commands (48 and 56 in all).** They add files to every harness you re-run setup for, and each installed agent's description takes room in the harness's context: about 10,700 more characters in total.
+  - **Pipelines:** `/pipelines:pre-implementation`, `/pipelines:post-implementation`, `/pipelines:consumer-validate` and `/pipelines:prompt-audit`, with every agent they launch.
+  - **For code:** `executor` (applies fixes; the only bundled agent that edits files), `logic-error-detector`, `sql-validator`, `dx-validator`, `trust-boundary-cartographer`, `circumvention-forecaster`.
+  - **For specs and documents:** `contradiction-detector`, `austin-validator`, `wittgenstein-analyst`, `bored-observer`, `perverse-outcome-detector`, `adoption-drift-detector`, `dieter-rams-analyst`, `epicurus-analyst`, `laozi-analyst`, `heidegger-analyst`, `husserl-analyst`, `machiavelli-analyst`, `hume-analyst`, `dignaga-dharmakirti-analyst`.
+  - **For statistics:** `data-science`, `data-science-analyst`, `experiment-design`.
+  - **`open-analyst`** has no method, score or verdict. It reads what you give it and reports what it finds.
+  - `prompt-security-analyst`, with `/agents:prompt-security`.
 
 ### Changed
 
@@ -22,8 +28,8 @@ All notable changes to `@uluops/setup` will be documented in this file.
   - A kept file that setup never installed is not added to the manifest.
 - **`--uninstall` leaves and names a definition that changed since setup installed it**, edited or replaced by a newer one; it used to delete it. The manifest now records a hash of what setup wrote (`fileHashes`, optional). For an entry written by an older setup only a newer version can be recognized, so re-run setup before relying on this for edits.
 - **A re-run keeps settings you added to the two UluOps MCP entries**, on all four harnesses. It used to rewrite them whole and silently drop, for example, `ULUOPS_ALLOW_DESTRUCTIVE=false`, which turned the destructive tracker tools back on. **If you set that, check that it is still there.** Setup still updates the command, the pinned version and the API key, and replaces a remote (`url`) entry whole. On Gemini CLI, `"trust": false` now survives; removing `trust` does not.
-- **The bundled agents and commands are current again:** rendered from uluops-agent-workflows `1814846f` with udl 0.65.0. They dated from 2026-10-30 (`41658a03`).
-  - The three `/workflows:` commands are now labelled LEGACY and name a `/pipelines:` command as the current version. **Setup installs only `prompt-audit` of those three so far**; the workflows still install and are frozen.
+- **The bundled agents and commands are current again:** rendered from uluops-agent-workflows `ed8269eb` with udl 0.65.0. They dated from 2026-10-30 (`41658a03`).
+  - The three `/workflows:` commands are now labelled LEGACY and frozen, and each names the `/pipelines:` command that replaced it.
 - **Bundled agent-metrics 0.15.0 -> 0.15.1** (the hook setup copies and pins). Its CHANGELOG has the full list. A global `agent-metrics` CLI is not upgraded by setup: run `npm install -g @uluops/agent-metrics@0.15.1`.
 - **`--list` shows the pipelines setup installs**, and each LEGACY workflow's successor in full. It names a command by its file, which is what you type: `/pipelines:aristotle`, not `aristotle-pipeline`.
 - **The conflict check counts only files that would change.** A first install no longer asks about, or refuses over, files that are identical to the bundled ones or newer than them.
@@ -32,6 +38,7 @@ All notable changes to `@uluops/setup` will be documented in this file.
 
 ### Fixed
 
+- **Two LEGACY workflows launched agents setup did not install.** `/workflows:pre-implementation` named five (`machiavelli-analyst`, `dieter-rams-analyst`, `adoption-drift-detector`, `circumvention-forecaster`, `trust-boundary-cartographer`) and `/workflows:prompt-audit` one (`prompt-security-analyst`). All six are now bundled, and a test fails if a bundled command uses an agent or command that is not.
 - **`--harness codex`, `gemini-cli` or `opencode` failed with a raw `ENOENT` when that harness had never been started.** Setup now creates the config folder. A dry run had reported success.
 - **Dry runs claimed changes they had not made:** `--shell` said the key was added and stored, and `--uninstall` said UluOps had been removed.
 - `--uninstall` says that the API key stays in `~/.uluops/credentials.json`.

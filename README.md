@@ -69,9 +69,9 @@ Once-per-run steps (API key, signup, CLI install) run a single time across the b
 ```text
   Setup complete: 3 installed of 3 harnesses
 
-  ✓ [Claude Code] installed (24 agents · 30 commands · metrics)
-  ✓ [OpenCode] installed (24 agents)
-  ✓ [Gemini CLI] installed (24 agents · 30 commands · metrics)
+  ✓ [Claude Code] installed (48 agents · 56 commands · metrics)
+  ✓ [OpenCode] installed (48 agents)
+  ✓ [Gemini CLI] installed (48 agents · 56 commands · metrics)
 
   Restart each of Claude Code, OpenCode, Gemini CLI to load agents.
 ```
@@ -85,15 +85,17 @@ Once-per-run steps (API key, signup, CLI install) run a single time across the b
 | Artifact | Count | Destination (Claude Code) |
 |----------|-------|---------------------------|
 | MCP servers | 2 | `~/.claude.json` |
-| Agent definitions | 24 | `~/.claude/agents/` |
-| Agent commands | 24 | `~/.claude/commands/agents/` |
+| Agent definitions | 48 | `~/.claude/agents/` |
+| Agent commands | 47 | `~/.claude/commands/agents/` |
 | Workflow commands | 3 | `~/.claude/commands/workflows/` |
-| Pipeline commands | 3 | `~/.claude/commands/pipelines/` |
+| Pipeline commands | 6 | `~/.claude/commands/pipelines/` |
 | Agent metrics hook | 1 | `~/.claude/tools/agent-metrics/` |
 
 > Paths shown are for Claude Code (default). Gemini CLI installs agents as `.md` and commands as `.toml` to `~/.gemini/`. OpenCode installs agents to `~/.config/opencode/agents/`. Codex installs agents as `.toml` to `~/.codex/agents/` and ships a single `uluops-operator` skill under `~/.codex/skills/` instead of slash commands. Agent definitions and commands are rendered for each harness from a single source when the package is built, and copied as-is at install time.
 
-The three workflow commands are labelled LEGACY: they still work and are frozen, and each names a `/pipelines:` command as its current version. Setup installs `/pipelines:prompt-audit`; **it does not install the other two yet** (`post-implementation`, `pre-implementation`). It also installs `/pipelines:ship` and `/pipelines:aristotle`.
+The six pipelines run several agents and gate on the results: `pre-implementation` (a design, before you build), `post-implementation` (after each phase), `ship` (before you merge), `consumer-validate` (a package other people install), `prompt-audit` (agent prompts) and `aristotle`. The three workflow commands are labelled LEGACY: they still work and are frozen, and each names the `/pipelines:` command that replaced it.
+
+`dignaga-dharmakirti-analyst` has no command of its own; `/pipelines:pre-implementation` runs it. `executor` is the one agent that edits files. The rest are told to report and not edit, but they can run shell commands, under your harness's permission rules.
 
 The installer runs these steps in sequence:
 
@@ -213,40 +215,66 @@ Displays all workflows, pipelines and agents included in the current version of 
   ⟨u⟩ ulu·ops v0.26.0 — available agents and workflows
 
   WORKFLOWS
-    /workflows:post-implementation    LEGACY, frozen (canonical pipeline is /pipelines:post-implementation).
-    /workflows:pre-implementation     LEGACY, frozen (canonical pipeline is /pipelines:pre-implementation).
-    /workflows:prompt-audit           LEGACY, frozen (canonical pipeline is /pipelines:prompt-audit).
+    /workflows:post-implementation      LEGACY, frozen (canonical pipeline is /pipelines:post-implementation).
+    /workflows:pre-implementation       LEGACY, frozen (canonical pipeline is /pipelines:pre-implementation).
+    /workflows:prompt-audit             LEGACY, frozen (canonical pipeline is /pipelines:prompt-audit).
 
   PIPELINES
-    /pipelines:aristotle              Sequential four-phase Aristotelian analysis.
-    /pipelines:prompt-audit           Comprehensive prompt audit with ecosystem context.
-    /pipelines:ship                   Final ship gate.
+    /pipelines:aristotle                Sequential four-phase Aristotelian analysis.
+    /pipelines:consumer-validate        Validates consumer-facing package quality in parallel.
+    /pipelines:post-implementation      Iterative validation pipeline for post-implementation phases.
+    /pipelines:pre-implementation       Validates a design BEFORE implementation.
+    /pipelines:prompt-audit             Comprehensive prompt audit with ecosystem context.
+    /pipelines:ship                     Final ship gate.
 
-  AGENTS (run individually)                              MODEL
-    /agents:anxiety-reader            Reads from the pos... sonnet
-    /agents:api-contract              Run API Contract V... sonnet
-    /agents:architect                 Run Pre-Implementa... sonnet
-    /agents:aristotle-analyst         Performs Aristotel... sonnet
-    /agents:aristotle-explorer        Performs Aristotel... sonnet
-    /agents:aristotle-forecaster      Performs Aristotel... sonnet
-    /agents:aristotle-validator       Performs Aristotel... sonnet
-    /agents:assumption-excavator      Surfaces implicit ... sonnet
-    /agents:audit                     Deep runtime corre... sonnet
-    /agents:docs-validate             Validates comprehe... sonnet
-    /agents:frontend                  Validates React/Ta... sonnet
-    /agents:mcp-validate              Validate Model Con... sonnet
-    /agents:optimize                  Run Optimizer agen... sonnet
-    /agents:pattern-analyzer          Analyzes ecosystem... sonnet
-    /agents:prompt-quality            Validates prompts ... sonnet
-    /agents:prompt-security           Run adversarial se... sonnet
-    /agents:prompt-validate           Validates AI agent... sonnet
-    /agents:public-interface          Validates public-f... sonnet
-    /agents:release                   Final release gate... sonnet
-    /agents:security                  Run a static secur... sonnet
-    /agents:test-review               Run Test Architect... sonnet
-    /agents:type-safety               Run Type Safety Va... sonnet
-    /agents:validate                  Validates code qua... sonnet
-    /agents:workflow-synthesis        Synthesizes cross-... sonnet
+  AGENTS (run individually)                                   MODEL
+    /agents:adoption-drift-detector     Models the gap bet... sonnet
+    /agents:anxiety-reader              Reads from the pos... sonnet
+    /agents:api-contract                Run API Contract V... sonnet
+    /agents:architect                   Run Pre-Implementa... sonnet
+    /agents:aristotle-analyst           Performs Aristotel... sonnet
+    /agents:aristotle-explorer          Performs Aristotel... sonnet
+    /agents:aristotle-forecaster        Performs Aristotel... sonnet
+    /agents:aristotle-validator         Performs Aristotel... sonnet
+    /agents:assumption-excavator        Surfaces implicit ... sonnet
+    /agents:audit                       Deep runtime corre... sonnet
+    /agents:austin-validator            Performs a felicit... sonnet
+    /agents:bored-observer              Reads through host... sonnet
+    /agents:circumvention-forecaster    Models an adversar... sonnet
+    /agents:contradiction-detector      Surfaces internal ... sonnet
+    /agents:data-science                Run Data Science A... sonnet
+    /agents:data-science-analyst        Assesses whether d... sonnet
+    /agents:dieter-rams-analyst         Performs a reducti... sonnet
+    /agents:docs-validate               Validates comprehe... sonnet
+    /agents:dx-validate                 Developer advocate... sonnet
+    /agents:epicurus-analyst            Performs Epicurean... sonnet
+    /agents:executor                    Run the general-pu... sonnet
+    /agents:experiment-design           Run Experiment Des... sonnet
+    /agents:frontend                    Validates React/Ta... sonnet
+    /agents:heidegger-analyst           Performs equipment... sonnet
+    /agents:hume-analyst                Performs empirical... sonnet
+    /agents:husserl-analyst             Performs phenomeno... sonnet
+    /agents:laozi-analyst               Performs Daoist wu... sonnet
+    /agents:logic-error-detector        Detects structural... sonnet
+    /agents:machiavelli-analyst         Performs Machiavel... sonnet
+    /agents:mcp-validate                Validate Model Con... sonnet
+    /agents:open-analyst                General-purpose an... sonnet
+    /agents:optimize                    Run Optimizer agen... sonnet
+    /agents:pattern-analyzer            Analyzes ecosystem... sonnet
+    /agents:perverse-outcome-detector   Identifies failure... sonnet
+    /agents:prompt-quality              Validates prompts ... sonnet
+    /agents:prompt-security             Run adversarial se... sonnet
+    /agents:prompt-validate             Validates AI agent... sonnet
+    /agents:public-interface            Validates public-f... sonnet
+    /agents:release                     Final release gate... sonnet
+    /agents:security                    Run a static secur... sonnet
+    /agents:sql-validate                Reviews the SQL a ... sonnet
+    /agents:test-review                 Run Test Architect... sonnet
+    /agents:trust-boundary-cartographer Map every point wh... sonnet
+    /agents:type-safety                 Run Type Safety Va... sonnet
+    /agents:validate                    Validates code qua... sonnet
+    /agents:wittgenstein-analyst        Performs Wittgenst... sonnet
+    /agents:workflow-synthesis          Synthesizes cross-... sonnet
 
     This is the starter set. Browse more agents at registry.uluops.ai
 
@@ -262,8 +290,8 @@ Validates your current installation against the local manifest and checks your A
   ✓ Manifest found (v0.26.0, installed 2026-12-26)
   · [Claude Code] Config since install — config file not modified after install — restart the harness to load it
   ✓ [Claude Code] MCP config present in /home/you/.claude.json (2 servers)
-  ✓ [Claude Code] 24/24 agents in /home/you/.claude/agents
-  ✓ [Claude Code] 30/30 commands
+  ✓ [Claude Code] 48/48 agents in /home/you/.claude/agents
+  ✓ [Claude Code] 56/56 commands
   ✓ [Claude Code] Agent metrics hook configured — v0.15.1
   ✓ API key valid (user: you@example.com) — key from ~/.uluops/credentials.json
   ✓ MCP packages resolvable on npm

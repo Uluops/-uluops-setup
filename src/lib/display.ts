@@ -277,27 +277,34 @@ export async function printAgentList(): Promise<void> {
   const workflows = await getWorkflowCommands();
   const pipelines = await getPipelineCommands();
   const agents = await getAgentCommands();
+  const names = [
+    ...workflows.map((e) => `/workflows:${e.name}`),
+    ...pipelines.map((e) => `/pipelines:${e.name}`),
+    ...agents.map((e) => `/agents:${e.name}`),
+  ];
+  const nameWidth = Math.max(0, ...names.map((n) => n.length)) + 1;
+  const descWidth = 22;
 
   for (const [kind, entries] of [["workflows", workflows], ["pipelines", pipelines]] as const) {
     if (entries.length === 0) continue;
     info(chalk.bold(kind.toUpperCase()));
     for (const e of entries) {
-      info(`  ${chalk.cyan(`/${kind}:${e.name}`.padEnd(34))}${firstSentence(e.description)}`);
+      info(`  ${chalk.cyan(`/${kind}:${e.name}`.padEnd(nameWidth))}${firstSentence(e.description)}`);
     }
     console.log();
   }
 
   if (agents.length > 0) {
-    info(
-      `${chalk.bold("AGENTS")} (run individually)${" ".repeat(30)}${chalk.dim("MODEL")}`,
-    );
+    const note = " (run individually)";
+    const gap = " ".repeat(Math.max(1, 2 + nameWidth + descWidth - "AGENTS".length - note.length));
+    info(`${chalk.bold("AGENTS")}${note}${gap}${chalk.dim("MODEL")}`);
     for (const agent of agents) {
       const cmd = `/agents:${agent.name}`;
       const desc = agent.description.length > 21
         ? agent.description.slice(0, 18) + "..."
         : agent.description;
       info(
-        `  ${chalk.cyan(cmd.padEnd(34))}${desc.padEnd(22)}${chalk.dim(agent.model)}`,
+        `  ${chalk.cyan(cmd.padEnd(nameWidth))}${desc.padEnd(descWidth)}${chalk.dim(agent.model)}`,
       );
     }
     console.log();
