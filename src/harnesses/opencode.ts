@@ -21,7 +21,8 @@ import {
 import { ULUOPS_SERVERS, ConfigParseError, type HarnessProfile, type McpConfigStrategy } from "./types.js";
 import { atomicWrite } from "../lib/atomic-write.js";
 import { isEnoent } from "../lib/file-ops.js";
-import { mergeServerEnv, reusableEntry } from "../lib/config-merger.js";
+import { mergeServerEnv, readMcpServerKeys, reusableEntry } from "../lib/config-merger.js";
+import { keyFor, type ServerKeys, type ServerName } from "../lib/server-keys.js";
 import { OPS_MCP_SPEC, REGISTRY_MCP_SPEC } from "../lib/mcp-packages.js";
 
 interface OpenCodeMcpServer {
@@ -88,15 +89,19 @@ class OpenCodeMcpConfig implements McpConfigStrategy {
     return parsed as Record<string, unknown>;
   }
 
+  keys(config: Record<string, unknown>): Partial<ServerKeys> {
+    return readMcpServerKeys(config["mcp"], "environment");
+  }
+
   merge(
     config: Record<string, unknown>,
-    apiKey: string,
+    apiKey: string | ServerKeys,
   ): Record<string, unknown> {
     const raw = config["mcp"];
     const existing = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
     // Backend URLs resolved by @uluops/ops-mcp and @uluops/registry-mcp via
     // their bundled SDKs. See lib/config-merger.ts for rationale.
-    const entry = (name: string, spec: string): OpenCodeMcpServer => {
+    const entry = (name: ServerName, spec: string): OpenCodeMcpServer => {
       const old = reusableEntry(existing[name]);
       return {
         enabled: true,
@@ -104,7 +109,7 @@ class OpenCodeMcpConfig implements McpConfigStrategy {
         ...old,
         type: "local",
         command: ["npx", "-y", spec],
-        environment: mergeServerEnv(old["environment"], apiKey),
+        environment: mergeServerEnv(old["environment"], keyFor(name, apiKey)),
       };
     };
     return {

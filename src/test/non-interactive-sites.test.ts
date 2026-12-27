@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { mkdtemp, mkdir, writeFile, realpath } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, realpath, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -79,7 +79,8 @@ describe("conflict prompt follows the one definition", () => {
     const name = (await readdir(join(ASSETS_DIR, "claude-code", "commands", "agents")))[0]!;
     const dest = join(tmp, "uluops", "claude-code", "commands", "agents");
     await mkdir(dest, { recursive: true });
-    await writeFile(join(dest, name), "my own command");
+    // An edit of the bundled version: a file that is not the definition at all is kept, so never asked about.
+    await writeFile(join(dest, name), (await readFile(join(ASSETS_DIR, "claude-code", "commands", "agents", name), "utf-8")) + "\nmy edit\n");
   });
 
   it("stdin not a TTY: refuses (exit-1 error) instead of prompting or overwriting", async () => {

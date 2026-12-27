@@ -4,6 +4,24 @@ All notable changes to `@uluops/setup` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-27
+
+**A re-run no longer overwrites a second API key or your own files.** Both happened on an install of 0.26.0.
+
+### Added
+
+- **`--replace-keys`** writes this run's API key to both MCP entries even when they hold different keys.
+
+### Changed
+
+- **`--replace-newer` also overwrites your own files under a bundled name**, which are now kept without it (below).
+- **`open-analyst` 0.1.3 runs on Opus.** 0.1.2 declared no model and was rendered as Sonnet, while its command said Opus.
+
+### Fixed
+
+- **Different API keys in the two MCP entries are kept** (tracker 0170a241). Setup wrote its one key to both, so a registry entry with a publishing account's key silently got the tracker's, and publishing was refused later. The run now names the entries that keep another key. Two equal keys, or a lone entry, are still updated, and the run says when it replaced a different key. **If you use two keys and renew one, edit that entry yourself:** setup cannot tell which one the new key replaces.
+- **Your own agent or command under a bundled name is kept and named** (tracker 166b45d8): a file without the `*Generated from …*` line, or with another definition's. It was replaced without a word. It no longer triggers the overwrite prompt on a first install either. Still replaced: an empty file; a file setup itself wrote; and a file recorded by a setup older than 0.26.0, which kept no record of the content (named in the output).
+
 ## [0.26.0] - 2026-12-26
 
 **Re-run setup to get the hook fixes; an installed hook keeps running its old agent-metrics until then.**

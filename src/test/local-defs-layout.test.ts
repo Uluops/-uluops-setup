@@ -91,12 +91,13 @@ describe("checkConflicts covers every surface setup writes", () => {
     return files[0]!;
   }
 
-  it("prompts before overwriting a user's own command with a shipped name", async () => {
+  it("prompts before overwriting an edited command", async () => {
     setProjectRoot(tmp);
     const name = await shippedCommand();
     const dest = join(tmp, "uluops", "claude-code", "commands", "agents");
     await mkdir(dest, { recursive: true });
-    await writeFile(join(dest, name), "my own command");
+    const { ASSETS_DIR } = await import("../lib/paths.js");
+    await writeFile(join(dest, name), (await readFile(join(ASSETS_DIR, "claude-code", "commands", "agents", name), "utf-8")) + "\nmy edit\n");
     prompts.confirm.mockResolvedValue(false);
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     // The prompt only fires on a terminal (lib/interactive.ts); vitest's

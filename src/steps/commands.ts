@@ -13,11 +13,11 @@ export interface CommandsResult {
   removed: number;
   files: string[];
   skippedReason?: string;
-  /** Installed definitions newer than the bundled ones, left as they were. */
+  /** Installed files newer than the bundled ones, or not those definitions at all, left as they were. */
   kept: NewerDefinition[];
   /** Files replaced although they had the bundled version: edited, or rendered differently. */
   replacedSameVersion: string[];
-  /** Newer files overwritten because of --replace-newer. */
+  /** The same two kinds, overwritten. */
   replacedNewer: NewerDefinition[];
   /**
    * Per-file copy failures across all subdirs. The loop continues past errors
@@ -37,6 +37,7 @@ export async function installCommands(
   dryRun: boolean,
   existingManifestCommands?: string[],
   replaceNewer = false,
+  previousHashes: Record<string, string> = {},
 ): Promise<CommandsResult> {
   const srcBase = join(ASSETS_DIR, profile.name, "commands");
   const destBase = localDefs
@@ -107,6 +108,7 @@ export async function installCommands(
         const result = await copyDefinition(join(srcDir, file), join(destDir, file), {
           dryRun,
           replaceNewer,
+          record: { recorded: existingManifestCommands?.includes(relativePath) ?? false, hash: previousHashes[`commands/${relativePath}`] },
         });
 
         if (result.action === "kept") {

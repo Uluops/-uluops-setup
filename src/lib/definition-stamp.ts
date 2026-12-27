@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { copyIfChanged, isEnoent } from "./file-ops.js";
+import { fileHash } from "./hash.js";
 
 /**
  * Which definition a rendered file is, read from its last line:
@@ -37,38 +38,63 @@ export function compareStamps(a: DefinitionStamp, b: DefinitionStamp): number | 
   return compareVersions(a.version, b.version) || compareVersions(a.language, b.language);
 }
 
-/** An installed definition newer than the bundled one: kept, or overwritten by --replace-newer. */
+/**
+ * An installed file setup does not simply update: newer than the bundled one, or not that
+ * definition at all (`installed` is null). Kept, or overwritten by --replace-newer.
+ */
 export interface NewerDefinition {
   file: string;
-  installed: string;
+  installed: string | null;
   bundled: string;
 }
 
 export type DefinitionCopy =
-  | { action: "copied"; sameVersion: boolean; newer?: { installed: string; bundled: string } }
+  | { action: "copied"; sameVersion: boolean; newer?: { installed: string | null; bundled: string } }
   | { action: "skipped" }
-  | { action: "kept"; installed: string; bundled: string };
+  | { action: "kept"; installed: string | null; bundled: string };
+
+/** What the manifest knows about the installed file. */
+export interface InstallRecord {
+  recorded: boolean;
+  /** Hash of what setup last wrote; absent in a manifest from before 0.26.0. */
+  hash?: string;
+}
 
 /**
  * Copy a bundled definition unless the installed one is newer (tracker 18a83a06: setup
  * bundles a snapshot, so a re-run used to downgrade whoever kept newer definitions).
  *
- * A file whose stamp cannot be read or names another definition is replaced, as it always
- * was. So is one with the bundled version and different content: nothing in it says which side
- * is newer, and keeping it would block a corrected render. `sameVersion` lets the caller name
- * it, an older language version included: a render change and a user's edit look alike there.
- * `newer` is set when `replaceNewer` overwrote a newer file.
+ * A file with no readable stamp, or another definition's, is somebody else's file under our
+ * name (tracker 166b45d8: a hand-written command was replaced and not even named). It is kept
+ * unless setup wrote it: releases before 0.21.0 shipped files without a stamp. Where the
+ * manifest lists it but has no hash, nobody can tell, so it is replaced and named.
+ *
+ * A file with the bundled version and different content is replaced as well: nothing in it
+ * says which side is newer, and keeping it would block a corrected render. `sameVersion` lets
+ * the caller name it, an older language version included: a render change and a user's edit
+ * look alike there.
+ * `newer` is set when a newer or unrecognised file was overwritten.
  */
 export async function copyDefinition(
   srcPath: string,
   destPath: string,
-  opts: { dryRun: boolean; replaceNewer: boolean },
+  opts: { dryRun: boolean; replaceNewer: boolean; record?: InstallRecord },
 ): Promise<DefinitionCopy> {
   let sameVersion = false;
-  let newer: { installed: string; bundled: string } | undefined;
+  let newer: { installed: string | null; bundled: string } | undefined;
   try {
-    const installed = readStamp(await readFile(destPath, "utf-8"));
-    const bundled = readStamp(await readFile(srcPath, "utf-8"));
+    const onDisk = await readFile(destPath, "utf-8");
+    const source = await readFile(srcPath, "utf-8");
+    const installed = readStamp(onDisk);
+    const bundled = readStamp(source);
+    // An empty file is nobody's work: a re-run repairs it.
+    if (bundled && installed?.id !== bundled.id && onDisk.trim() !== "") {
+      const { recorded = false, hash } = opts.record ?? {};
+      if (!recorded || hash !== fileHash(onDisk)) {
+        newer = { installed: null, bundled: bundled.version };
+        if (!opts.replaceNewer && !(recorded && hash === undefined)) return { action: "kept", ...newer };
+      }
+    }
     if (installed && bundled) {
       const order = compareStamps(installed, bundled);
       if (order !== null && order > 0) {

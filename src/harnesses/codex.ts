@@ -18,6 +18,7 @@ import {
 import { atomicWrite } from "../lib/atomic-write.js";
 import { isEnoent } from "../lib/file-ops.js";
 import { OPS_MCP_SPEC, REGISTRY_MCP_SPEC } from "../lib/mcp-packages.js";
+import { keyFor, type ServerKeys } from "../lib/server-keys.js";
 
 const RAW_TOML = "__rawToml";
 
@@ -155,6 +156,20 @@ function serverBlock(
 interface ServerExtras {
   main: string[];
   env: string[];
+  /** The entry's key: not an extra, so never replayed from here. */
+  apiKey?: string;
+}
+
+/** A one-line TOML string's value, or undefined for anything else. */
+function tomlStringValue(text: string): string | undefined {
+  const m = text.trim().match(/^(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/);
+  if (!m) return undefined;
+  if (m[2] !== undefined) return m[2] || undefined;
+  try {
+    return (JSON.parse(`"${m[1]!}"`) as string) || undefined;
+  } catch {
+    return undefined; // a TOML-only escape: treated as no key, so it is rewritten
+  }
 }
 
 /** Collect them: every assignment except the ones setup writes. A value may span lines (an array). */
@@ -168,6 +183,7 @@ function readServerExtras(raw: string, name: string): ServerExtras {
   const nesting = (s: string) => (s.match(/[[{]/g)?.length ?? 0) - (s.match(/[\]}]/g)?.length ?? 0);
   const addEnv = (key: string, line: string) => {
     if (key !== "ULUOPS_API_KEY") extras.env.push(line);
+    else extras.apiKey = tomlStringValue(line.slice(line.indexOf("=") + 1));
   };
 
   for (const line of raw.split("\n")) {
@@ -301,9 +317,17 @@ class CodexMcpConfig implements McpConfigStrategy {
     }
   }
 
+  keys(config: Record<string, unknown>): Partial<ServerKeys> {
+    const raw = typeof config[RAW_TOML] === "string" ? config[RAW_TOML] : "";
+    return {
+      "uluops-tracker": readServerExtras(raw, "uluops-tracker").apiKey,
+      "uluops-registry": readServerExtras(raw, "uluops-registry").apiKey,
+    };
+  }
+
   merge(
     config: Record<string, unknown>,
-    apiKey: string,
+    apiKey: string | ServerKeys,
   ): Record<string, unknown> {
     let raw = typeof config[RAW_TOML] === "string" ? config[RAW_TOML] : "";
 
@@ -327,14 +351,14 @@ class CodexMcpConfig implements McpConfigStrategy {
       serverBlock(
         "uluops-tracker",
         OPS_MCP_SPEC,
-        apiKey,
+        keyFor("uluops-tracker", apiKey),
         trackerHasUserTools ? [] : TRACKER_READ_TOOLS,
         trackerExtras,
       ),
       serverBlock(
         "uluops-registry",
         REGISTRY_MCP_SPEC,
-        apiKey,
+        keyFor("uluops-registry", apiKey),
         registryHasUserTools ? [] : REGISTRY_READ_TOOLS,
         registryExtras,
       ),

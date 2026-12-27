@@ -16,6 +16,7 @@ import {
 import {
   readConfig,
   mergeUluopsMcp,
+  readMcpServerKeys,
   removeUluopsMcp,
   writeConfig,
 } from "../lib/config-merger.js";
@@ -32,15 +33,20 @@ import {
 } from "../lib/settings-merger.js";
 import { getClaudeHome, getClaudeJsonPath } from "../lib/paths.js";
 import { serialize } from "../lib/write-coordinator.js";
+import type { ServerKeys } from "../lib/server-keys.js";
 
 class ClaudeCodeMcpConfig implements McpConfigStrategy {
   async read(path: string): Promise<Record<string, unknown>> {
     return readConfig(path);
   }
 
+  keys(config: Record<string, unknown>): Partial<ServerKeys> {
+    return readMcpServerKeys(config["mcpServers"], "env");
+  }
+
   merge(
     config: Record<string, unknown>,
-    apiKey: string,
+    apiKey: string | ServerKeys,
   ): Record<string, unknown> {
     return mergeUluopsMcp(config, apiKey);
   }

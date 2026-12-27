@@ -20,7 +20,7 @@ npx @uluops/setup
 
 ## Supported harnesses
 
-**To upgrade, run `npx @uluops/setup@latest`, then restart the affected harness** (or its MCP connections). Without `@latest`, npx runs a globally installed setup at whatever version that is. A re-run refreshes the MCP entries and the hook files. Setup 0.26.0 bundles agent-metrics **0.15.1** and pins tracker MCP **0.38.0** and registry MCP **0.21.0** in the configs it writes; what changed inside each server is in its own CHANGELOG.
+**To upgrade, run `npx @uluops/setup@latest`, then restart the affected harness** (or its MCP connections). Without `@latest`, npx runs a globally installed setup at whatever version that is. A re-run refreshes the MCP entries and the hook files. Setup 0.27.0 bundles agent-metrics **0.15.1** and pins tracker MCP **0.38.0** and registry MCP **0.21.0** in the configs it writes; what changed inside each server is in its own CHANGELOG.
 
 Optional global CLI installs resolve npm's current release when the CLI is absent. Setup preserves an existing global CLI rather than upgrading it; update existing `@uluops/cli` or `@uluops/agent-metrics` global installs with npm.
 
@@ -35,7 +35,7 @@ All four are stable targets; they differ in what each harness can load. How to p
 
 > **⚠️ Gemini CLI: setup turns off its confirmation prompt for every UluOps tool.** It writes `trust: true` on both UluOps server entries in `~/.gemini/settings.json`, so Gemini CLI runs every tool on those servers without asking — write-side tools included. That covers the tracker's 12 destructive tools (`delete_run`, `soft_delete_project`, `merge_issues`, …), which stay enabled unless `ULUOPS_ALLOW_DESTRUCTIVE=false` is set in the tracker server's `env` (setup does not set it). To be asked before tool calls, set `"trust": false` on either entry; a re-run keeps it (a removed `trust` is written back).
 
-> **Codex is the opposite:** the TOML writer seeds `approval_mode = "approve"` only for the read-side MCP tools exported by `@uluops/ops-mcp` and `@uluops/registry-mcp`, so interactive sessions don't prompt on every `list_*`/`get_*`/`query_*` call. Write-side tools (`save_run`, `bulk_update_status`, `publish_definition`, etc.) are intentionally NOT pre-approved — Codex still asks before any state-changing operation. A re-install over a hand-tuned config (any `[mcp_servers.<server>.tools.*]` block present) keeps those tool blocks and skips the seed step; in the server's main and `env` tables it updates the command, the pinned version and the API key and keeps the rest.
+> **Codex is the opposite:** the TOML writer seeds `approval_mode = "approve"` only for the read-side MCP tools exported by `@uluops/ops-mcp` and `@uluops/registry-mcp`, so interactive sessions don't prompt on every `list_*`/`get_*`/`query_*` call. Write-side tools (`save_run`, `bulk_update_status`, `publish_definition`, etc.) are intentionally NOT pre-approved — Codex still asks before any state-changing operation. A re-install over a hand-tuned config (any `[mcp_servers.<server>.tools.*]` block present) keeps those tool blocks and skips the seed step; in the server's main and `env` tables it updates the command, the pinned version and the API key (unless the two servers hold different keys) and keeps the rest.
 
 ## Choosing harnesses
 
@@ -175,7 +175,10 @@ npx @uluops/setup [options]
                        moving a harness recorded with --local-defs back (the
                        old project folder is left in place and reported).
   --replace-newer      Overwrite installed agents and commands even when they
-                       are newer than the bundled ones (kept by default)
+                       are newer than the bundled ones, or are your own
+                       files under the same name (kept by default)
+  --replace-keys       Write this run's API key to both MCP entries even when
+                       they hold different keys (kept by default)
   --shell              Write API key export to shell profile
   --with-cli           Install @uluops/cli globally (skip prompt)
   --no-cli             Skip @uluops/cli install (skip prompt)
@@ -212,7 +215,7 @@ npx @uluops/setup [options]
 Displays all workflows, pipelines and agents included in the current version of the setup tool.
 
 ```text
-  ⟨u⟩ ulu·ops v0.26.0 — available agents and workflows
+  ⟨u⟩ ulu·ops v0.27.0 — available agents and workflows
 
   WORKFLOWS
     /workflows:post-implementation      LEGACY, frozen (canonical pipeline is /pipelines:post-implementation).
@@ -258,7 +261,7 @@ Displays all workflows, pipelines and agents included in the current version of 
     /agents:logic-error-detector        Detects structural... sonnet
     /agents:machiavelli-analyst         Performs Machiavel... sonnet
     /agents:mcp-validate                Validate Model Con... sonnet
-    /agents:open-analyst                General-purpose an... sonnet
+    /agents:open-analyst                General-purpose an... opus
     /agents:optimize                    Run Optimizer agen... sonnet
     /agents:pattern-analyzer            Analyzes ecosystem... sonnet
     /agents:perverse-outcome-detector   Identifies failure... sonnet
@@ -285,9 +288,9 @@ Displays all workflows, pipelines and agents included in the current version of 
 Validates your current installation against the local manifest and checks your API key. Rows marked `·` are measurements, not verdicts; `⚠` rows could not be checked.
 
 ```text
-  ⟨u⟩ ulu·ops Installation Check v0.26.0
+  ⟨u⟩ ulu·ops Installation Check v0.27.0
 
-  ✓ Manifest found (v0.26.0, installed 2026-12-26)
+  ✓ Manifest found (v0.27.0, installed 2026-12-27)
   · [Claude Code] Config since install — config file not modified after install — restart the harness to load it
   ✓ [Claude Code] MCP config present in /home/you/.claude.json (2 servers)
   ✓ [Claude Code] 48/48 agents in /home/you/.claude/agents
@@ -351,10 +354,12 @@ Re-running `npx @uluops/setup` is designed to be safe to repeat:
 
 - **A re-run without `--scope` / `--local-defs` / `--no-local-defs` keeps each harness where it was installed** (the scope the manifest recorded for it); a harness not yet in the manifest gets the defaults (global). An explicit `--scope` moves the MCP config — setup then warns that the entries in the old file were left in place.
 - In the two UluOps MCP server entries, setup updates the command, the pinned version and the API key. Settings you added, such as `ULUOPS_ALLOW_DESTRUCTIVE=false` in `env`, are kept
+- **If the two entries hold different API keys, both keys are kept** and setup names the entries that do not use this run's key. That is how you give the registry a separate publishing account. When you renew one of the two keys, edit that entry yourself; `--replace-keys` writes this run's key to both. Two equal keys, or a single entry, are updated to this run's key
 - Unchanged files are skipped (content hash comparison)
 - Files older than the bundled version are updated
 - **An installed agent or command newer than the bundled one is kept and named**; `--replace-newer` overwrites it. Setup bundles a snapshot of the definitions, so yours can be ahead. The version compared is the one in the `*Generated from … | Agent: name v1.2.3*` line at the end of the file (not `version:` at the top), then the definition language version on the same line
-- **An edit you make to an installed definition is not kept.** A file with the bundled version but different content is replaced and named in the output, without a backup. Raising the version in the `*Generated from …*` line protects an edit only until setup bundles that version or a later one. To keep a changed command, save it under a filename setup does not ship; for an agent, change its `name:` too. A file without that line, and Codex skill files, are replaced whenever they differ
+- **An edit you make to an installed definition is not kept.** A file with the bundled version but different content is replaced and named in the output, without a backup. Raising the version in the `*Generated from …*` line protects an edit only until setup bundles that version or a later one. To keep a changed command, save it under a filename setup does not ship; for an agent, change its `name:` too. Codex skill files are replaced whenever they differ
+- **Your own file under a bundled name is kept and named**: one without that line, or with another definition's. `--replace-newer` overwrites it. Two exceptions are replaced: an empty file, and a file recorded by a setup older than 0.26.0, which did not note what it had written (that one is named)
 - Definitions no longer shipped are cleaned up, edited or not
 - Custom agents and non-UluOps MCP servers are left alone, with two known
   edges: a hook whose command *contains* the UluOps ownership marker (e.g. a

@@ -7,6 +7,7 @@ import {
   OPS_MCP_SPEC,
   REGISTRY_MCP_SPEC,
 } from "./mcp-packages.js";
+import { envKey, keyFor, type ServerKeys, type ServerName } from "./server-keys.js";
 
 interface McpServerConfig {
   command: string;
@@ -37,6 +38,15 @@ export function mergeServerEnv(previous: unknown, apiKey: string): Record<string
 /** The user's existing entry, or {} when there is none or it is a remote (`url`) one, whose keys do not fit a command entry. */
 export function reusableEntry(entry: unknown): Record<string, unknown> {
   return isRecord(entry) && !("url" in entry) && !("httpUrl" in entry) ? entry : {};
+}
+
+/** The API key each UluOps entry holds, read from its `env` (or OpenCode's `environment`) block. */
+export function readMcpServerKeys(servers: unknown, envField: string): Partial<ServerKeys> {
+  if (!isRecord(servers)) return {};
+  return {
+    "uluops-tracker": envKey(reusableEntry(servers["uluops-tracker"])[envField]),
+    "uluops-registry": envKey(reusableEntry(servers["uluops-registry"])[envField]),
+  };
 }
 
 export interface ClaudeConfig {
@@ -188,18 +198,18 @@ export async function readConfig(path: string): Promise<ClaudeConfig> {
  */
 export function mergeUluopsMcp(
   config: ClaudeConfig,
-  apiKey: string,
+  apiKey: string | ServerKeys,
   trust = false,
 ): ClaudeConfig {
   const existing = config.mcpServers ?? {};
-  const entry = (name: string, spec: string): McpServerConfig => {
+  const entry = (name: ServerName, spec: string): McpServerConfig => {
     const old = reusableEntry(existing[name]);
     return {
       ...(trust ? { trust: true } : {}),
       ...old,
       command: "npx",
       args: ["-y", spec],
-      env: mergeServerEnv(old["env"], apiKey),
+      env: mergeServerEnv(old["env"], keyFor(name, apiKey)),
     };
   };
 

@@ -67,7 +67,7 @@ function stubHappyPath(): void {
   h.configureMcpStep.mockResolvedValue({
     configPath: "/fake/claude.json",
     scope: "global",
-    packageWarnings: [],
+    packageWarnings: [], keptKeys: [], replacedKeys: [],
   });
   h.installAgentsDefs.mockResolvedValue({
     copied: 1,
@@ -168,7 +168,7 @@ describe("runSetup per-harness failure isolation", () => {
       .mockResolvedValueOnce({
         configPath: "/fake/second.json",
         scope: "global",
-        packageWarnings: [],
+        packageWarnings: [], keptKeys: [], replacedKeys: [],
       });
     const exitSpy = vi
       .spyOn(process, "exit")

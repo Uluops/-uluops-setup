@@ -12,6 +12,7 @@ import { installCommands } from "../steps/commands.js";
 import { checkConflicts, installAgentsDefs } from "../commands/helpers.js";
 import { compareStamps, readStamp } from "../lib/definition-stamp.js";
 import { ASSETS_DIR } from "../lib/paths.js";
+import { fileHash } from "../lib/hash.js";
 import type { HarnessProfile } from "../harnesses/index.js";
 
 let dir: string;
@@ -69,13 +70,10 @@ describe("installing over a newer definition", () => {
     expect(res.kept).toEqual([]);
   });
 
-  it("an older one is updated, and a file with no footer is replaced as before", async () => {
+  it("an older one is updated", async () => {
     await plant("claude-code", "agents/code-validator-agent.md", "0.0.1");
-    await writeFile(join(dir, "agents/code-auditor-agent.md"), "no footer");
     const res = await installAgents(profile("claude-code"), false, false);
-    for (const rel of ["agents/code-validator-agent.md", "agents/code-auditor-agent.md"]) {
-      expect(await installed(rel)).toBe(await asset("claude-code", rel));
-    }
+    expect(await installed("agents/code-validator-agent.md")).toBe(await asset("claude-code", "agents/code-validator-agent.md"));
     expect(res.kept).toEqual([]);
     expect(res.replacedSameVersion).toEqual([]);
   });
@@ -109,7 +107,7 @@ describe("installing over a newer definition", () => {
       expect(res.kept).toHaveLength(1);
     } finally { spy.mockRestore(); warned.mockRestore(); }
     const out = lines.join("\n");
-    expect(out).toContain("1 newer kept");
+    expect(out).toContain("1 kept");
     expect(out).toMatch(/code-validator-agent\.md.*99\.10\.0/);
     expect(out).toContain("--replace-newer");
     expect(await readdir(join(dir, "agents"))).toEqual(["code-validator-agent.md"]);
@@ -154,6 +152,68 @@ describe("what a run says about the files it replaces (consumer-validate run #41
     expect(message).toContain("1 existing file(s) would be overwritten");
     await printed(() => checkConflicts(profile("claude-code"), false, true).catch((e: Error) => { message = e.message; }));
     expect(message).toContain("2 existing file(s) would be overwritten");
+  });
+});
+
+describe("a file under a bundled name that is not that definition (tracker 166b45d8)", () => {
+  const agent = "agents/code-auditor-agent.md";
+  const name = "code-auditor-agent.md";
+  const own = "---\nname: code-auditor\n---\nmy own agent\n";
+  const write = async (rel: string, text: string) => {
+    await mkdir(dirname(join(dir, rel)), { recursive: true });
+    await writeFile(join(dir, rel), text);
+  };
+  const run = (prev?: string[], replaceNewer = false, hashes?: Record<string, string>) =>
+    installAgents(profile("claude-code"), false, false, prev, replaceNewer, hashes);
+
+  it.each([
+    ["no version line", own],
+    ["another definition's version line", `${own}*Generated from ADL v1.0.0 | Agent: mine v0.0.1*\n`],
+  ])("keeps it, reports it, and does not record it (%s)", async (_n, text) => {
+    await write(agent, text);
+    const res = await run();
+    expect(await installed(agent)).toBe(text);
+    expect(res.kept).toEqual([expect.objectContaining({ file: name, installed: null })]);
+    expect(res.files).not.toContain(name);
+  });
+
+  it("keeps a command the same way", async () => {
+    const rel = "commands/agents/open-analyst.md";
+    await write(rel, own);
+    const res = await installCommands(profile("claude-code"), false, false);
+    expect(await installed(rel)).toBe(own);
+    expect(res.kept.map((k) => k.file)).toEqual(["agents/open-analyst.md"]);
+  });
+
+  it("keeps it where setup's own copy was replaced by the user's", async () => {
+    await write(agent, own);
+    const res = await run([name], false, { [`agents/${name}`]: fileHash("what setup wrote") });
+    expect(await installed(agent)).toBe(own);
+    expect(res.files).toContain(name);
+  });
+
+  it("updates a file setup itself wrote without a version line, and does not name it", async () => {
+    await write(agent, own);
+    const res = await run([name], false, { [`agents/${name}`]: fileHash(own) });
+    expect(await installed(agent)).toBe(await asset("claude-code", agent));
+    expect(res.kept).toEqual([]);
+    expect(res.replacedNewer).toEqual([]);
+  });
+
+  it("a manifest without hashes cannot tell: replaces it and names it", async () => {
+    await write(agent, own);
+    const res = await run([name]);
+    expect(await installed(agent)).toBe(await asset("claude-code", agent));
+    expect(res.replacedNewer.map((k) => k.file)).toEqual([name]);
+  });
+
+  it("--replace-newer overwrites it and names it; an empty file is repaired", async () => {
+    await write(agent, own);
+    await write("agents/code-validator-agent.md", "");
+    const res = await run(undefined, true);
+    expect(await installed(agent)).toBe(await asset("claude-code", agent));
+    expect(res.replacedNewer.map((k) => k.file)).toEqual([name]);
+    expect(await installed("agents/code-validator-agent.md")).toBe(await asset("claude-code", "agents/code-validator-agent.md"));
   });
 });
 

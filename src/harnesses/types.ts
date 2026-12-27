@@ -16,6 +16,7 @@
  *   surfaces the explicit error), but detectHarnesses() filters them out so
  *   automatic install never picks an unusable profile.
  */
+import type { ServerKeys } from "../lib/server-keys.js";
 export type HarnessStatus = "stable" | "experimental";
 
 /** Static definition of a harness — no runtime state. */
@@ -83,10 +84,12 @@ export interface HarnessPaths {
 export interface McpConfigStrategy {
   /** Read existing config from disk. Returns parsed object. Returns {} if file missing. Throws ConfigParseError if malformed. */
   read(path: string): Promise<Record<string, unknown>>;
-  /** Merge UluOps MCP servers into the parsed config. Format-aware. */
+  /** The API key each UluOps entry holds now. A missing, keyless or remote entry has none. */
+  keys(config: Record<string, unknown>): Partial<ServerKeys>;
+  /** Merge UluOps MCP servers into the parsed config, with one key for both or a key each. Format-aware. */
   merge(
     config: Record<string, unknown>,
-    apiKey: string,
+    apiKey: string | ServerKeys,
   ): Record<string, unknown>;
   /** Remove UluOps MCP servers from the parsed config. */
   remove(config: Record<string, unknown>): Record<string, unknown>;

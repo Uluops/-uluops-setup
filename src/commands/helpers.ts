@@ -28,7 +28,8 @@ import { writeShellExport } from "../steps/shell.js";
 import { probeHookSupport } from "../lib/settings-merger.js";
 import { localDefsRoot, ASSETS_DIR } from "../lib/paths.js";
 import { listFilesRecursive } from "../lib/file-ops.js";
-import { copyDefinition } from "../lib/definition-stamp.js";
+import { copyDefinition, type NewerDefinition } from "../lib/definition-stamp.js";
+import type { HarnessManifest } from "../lib/manifest.js";
 import { getHealthTimeout } from "../lib/health.js";
 import { TRACKER_HEALTH_URL, REGISTRY_HEALTH_URL } from "../lib/api-urls.js";
 import { ok, warn, fail, info } from "../lib/display.js";
@@ -193,17 +194,23 @@ export async function initContext(opts: {
 export async function configureMcpStep(
   profile: HarnessProfile,
   apiKey: string,
-  opts: { scope: "global" | "local"; dryRun: boolean },
+  opts: { scope: "global" | "local"; dryRun: boolean; replaceKeys?: boolean },
 ): Promise<McpResult> {
-  const res = await installMcp(profile, apiKey, opts.scope, opts.dryRun);
+  const res = await installMcp(profile, apiKey, opts.scope, opts.dryRun, opts.replaceKeys);
   ok(`MCP config → ${res.configPath} (2 servers)`);
   for (const w of res.packageWarnings) warn(w);
+  if (res.keptKeys.length > 0) {
+    warn(`The two MCP entries hold different API keys, so both were kept. Not this run's key: ${res.keptKeys.join(", ")} (--replace-keys writes this run's key to both)`);
+  }
+  if (res.replacedKeys.length > 0) {
+    info(chalk.dim(`  ${opts.dryRun ? "Would replace" : "Replaced"} a different API key in: ${res.replacedKeys.join(", ")}`));
+  }
   return res;
 }
 
 /**
- * Name what a definition step did not simply copy: newer files it kept or, with
- * --replace-newer, overwrote, and files it replaced that already had the bundled version
+ * Name what a definition step did not simply copy: newer files and files that are not the
+ * bundled definition, which it kept or overwrote, and files it replaced that already had the bundled version
  * (a local edit there is gone, so it is said).
  */
 function reportVersionOutcomes(
@@ -211,14 +218,20 @@ function reportVersionOutcomes(
   res: Pick<AgentsResult, "kept" | "replacedSameVersion" | "replacedNewer">,
   dryRun: boolean,
 ): void {
-  if (res.kept.length > 0) {
-    warn(`Kept ${res.kept.length} ${noun}(s) newer than the ones bundled here (--replace-newer overwrites them):`);
-    for (const k of res.kept) info(`    ${k.file}: installed ${k.installed}, bundled ${k.bundled}`);
-  }
-  if (res.replacedNewer.length > 0) {
-    warn(`${dryRun ? "Would overwrite" : "Overwrote"} ${res.replacedNewer.length} ${noun}(s) newer than the ones bundled here (--replace-newer):`);
-    for (const k of res.replacedNewer) info(`    ${k.file}: installed ${k.installed}, bundled ${k.bundled}`);
-  }
+  const report = (verb: string, all: NewerDefinition[], hint: string): void => {
+    const newer = all.filter((k) => k.installed !== null);
+    const foreign = all.filter((k) => k.installed === null);
+    if (newer.length > 0) {
+      warn(`${verb} ${newer.length} ${noun}(s) newer than the ones bundled here${hint}:`);
+      for (const k of newer) info(`    ${k.file}: installed ${k.installed ?? ""}, bundled ${k.bundled}`);
+    }
+    if (foreign.length > 0) {
+      warn(`${verb} ${foreign.length} file(s) with the name of a bundled ${noun} that do not carry its version line${hint}:`);
+      for (const k of foreign) info(`    ${k.file}: bundled ${k.bundled}`);
+    }
+  };
+  report("Kept", res.kept, " (--replace-newer overwrites them)");
+  report(dryRun ? "Would overwrite" : "Overwrote", res.replacedNewer, "");
   if (res.replacedSameVersion.length > 0) {
     info(
       chalk.dim(
@@ -233,12 +246,13 @@ export async function installAgentsDefs(
   profile: HarnessProfile,
   opts: { localDefs: boolean; dryRun: boolean; replaceNewer?: boolean },
   prev?: string[],
+  prevHashes?: Record<string, string>,
 ): Promise<AgentsResult> {
-  const res = await installAgents(profile, opts.localDefs, opts.dryRun, prev, opts.replaceNewer);
+  const res = await installAgents(profile, opts.localDefs, opts.dryRun, prev, opts.replaceNewer, prevHashes);
   const parts: string[] = [];
   if (res.copied > 0) parts.push(`${res.copied} copied`);
   if (res.skipped > 0) parts.push(`${res.skipped} unchanged`);
-  if (res.kept.length > 0) parts.push(`${res.kept.length} newer kept`);
+  if (res.kept.length > 0) parts.push(`${res.kept.length} kept`);
   if (res.removed > 0) parts.push(`${res.removed} removed`);
   const dest = opts.localDefs
     ? `${await localDefsRoot(profile.name)}/agents/`
@@ -260,6 +274,7 @@ export async function installCommandsDefs(
   profile: HarnessProfile,
   opts: { localDefs: boolean; dryRun: boolean; replaceNewer?: boolean },
   prev?: string[],
+  prevHashes?: Record<string, string>,
 ): Promise<CommandsResult> {
   const res = await installCommands(
     profile,
@@ -267,6 +282,7 @@ export async function installCommandsDefs(
     opts.dryRun,
     prev,
     opts.replaceNewer,
+    prevHashes,
   );
   if (res.skippedReason === "not-supported") {
     // Not "coming soon": until 0.19.0 this said so for every harness without
@@ -284,7 +300,7 @@ export async function installCommandsDefs(
   const parts: string[] = [];
   if (total > 0) parts.push(`${total} copied`);
   if (res.skipped > 0) parts.push(`${res.skipped} unchanged`);
-  if (res.kept.length > 0) parts.push(`${res.kept.length} newer kept`);
+  if (res.kept.length > 0) parts.push(`${res.kept.length} kept`);
   if (res.removed > 0) parts.push(`${res.removed} removed`);
   const dest = opts.localDefs
     ? `${await localDefsRoot(profile.name)}/commands/`
@@ -677,9 +693,10 @@ export async function findDefinitionConflicts(
   profile: HarnessProfile,
   localDefs: boolean,
   replaceNewer = false,
+  previous?: HarnessManifest,
 ): Promise<{ conflicts: string[]; unreadable: { dir: string; error: string }[] }> {
   const localRoot = localDefs ? await localDefsRoot(profile.name) : null;
-  const surfaces: { name: string; src: string; dest: string | null | undefined }[] = [
+  const surfaces: { name: "agents" | "commands" | "skills"; src: string; dest: string | null | undefined }[] = [
     {
       name: "agents",
       src: join(ASSETS_DIR, profile.name, "agents"),
@@ -730,6 +747,10 @@ export async function findDefinitionConflicts(
       const outcome = await copyDefinition(join(surface.src, file), join(surface.dest, file), {
         dryRun: true,
         replaceNewer,
+        record: {
+          recorded: previous?.[surface.name]?.includes(file) ?? false,
+          hash: previous?.fileHashes?.[`${surface.name}/${file}`],
+        },
       }).catch(() => null); // unreadable: ask rather than assume it is safe
       if (outcome === null || outcome.action === "copied") conflicts.push(`${surface.name}/${file}`);
     }
@@ -742,8 +763,9 @@ export async function checkConflicts(
   profile: HarnessProfile,
   localDefs: boolean,
   replaceNewer = false,
+  previous?: HarnessManifest,
 ): Promise<void> {
-  const { conflicts, unreadable } = await findDefinitionConflicts(profile, localDefs, replaceNewer);
+  const { conflicts, unreadable } = await findDefinitionConflicts(profile, localDefs, replaceNewer, previous);
 
   if (unreadable.length > 0) {
     // Unreadable destination = conflicts UNKNOWN, never "no conflicts":

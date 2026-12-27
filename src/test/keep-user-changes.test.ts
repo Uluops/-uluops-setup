@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { mergeUluopsMcp } from "../lib/config-merger.js";
 import { getProfile } from "../harnesses/index.js";
+import { planServerKeys } from "../lib/server-keys.js";
 import { OPS_MCP_SPEC } from "../lib/mcp-packages.js";
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -73,19 +74,19 @@ describe("a re-run keeps settings added to the UluOps MCP entries", () => {
   });
 });
 
-describe("--uninstall leaves files changed since install", () => {
-  async function inHome(run: (home: string, setup: (...a: string[]) => string) => Promise<void>): Promise<void> {
+async function inHome(run: (home: string, setup: (...a: string[]) => string) => Promise<void>): Promise<void> {
     const home = await mkdtemp(join(tmpdir(), "uluops-keep-"));
     const setup = (...args: string[]) => {
       const r = spawnSync(process.execPath, ["--import", "tsx", "src/cli.ts", ...args], {
         cwd: pkgRoot, encoding: "utf-8", timeout: 60_000, env: { PATH: process.env["PATH"], HOME: home },
       });
       expect(r.status, r.stdout + r.stderr).toBe(0);
-      return r.stdout;
+      return r.stdout + r.stderr;
     };
     try { await run(home, setup); } finally { await rm(home, { recursive: true, force: true }); }
   }
-  const INSTALL = ["--harness", "claude-code", "--api-key", "ulr_x", "--skip-validation", "-y", "--no-cli", "--no-agent-metrics-cli", "--no-metrics"];
+const INSTALL = ["--harness", "claude-code", "--api-key", "ulr_x", "--skip-validation", "-y", "--no-cli", "--no-agent-metrics-cli", "--no-metrics"];
+describe("--uninstall leaves files changed since install", () => {
   const bump = (s: string) => s.replace(/(\*Generated from .* v)\d+\.\d+\.\d+\*/, "$199.0.0*");
 
   it("removes its own files, and leaves and names an edited agent and a newer command", async () => {
@@ -124,6 +125,58 @@ describe("--uninstall leaves files changed since install", () => {
       await writeFile(mPath, JSON.stringify(m));
       setup("--uninstall");
       expect(await readdir(agents)).toEqual(["code-validator-agent.md"]);
+    });
+  }, 120_000);
+});
+
+describe("two MCP entries with different API keys (tracker 0170a241)", () => {
+  const shapes = {
+    "claude-code": (t: string, r: string) => ({ mcpServers: {
+      "uluops-tracker": { command: "npx", args: [], env: { ULUOPS_API_KEY: t } },
+      "uluops-registry": { command: "npx", args: [], env: { ULUOPS_API_KEY: r } } } }),
+    "gemini-cli": (t: string, r: string) => shapes["claude-code"]!(t, r),
+    opencode: (t: string, r: string) => ({ mcp: {
+      "uluops-tracker": { type: "local", command: [], environment: { ULUOPS_API_KEY: t } },
+      "uluops-registry": { type: "local", command: [], environment: { ULUOPS_API_KEY: r } } } }),
+    codex: (t: string, r: string) => ({ __rawToml:
+      `[mcp_servers.uluops-tracker]\ncommand = "npx"\n\n[mcp_servers.uluops-tracker.env]\nULUOPS_API_KEY = "${t}"\n\n` +
+      `[mcp_servers.uluops-registry]\ncommand = "npx"\nenv = { ULUOPS_API_KEY = '${r}' }\n` }),
+  } as Record<string, (t: string, r: string) => Record<string, unknown>>;
+
+  it.each(Object.keys(shapes))("%s: each entry's key is read, and a key each is written back", (harness) => {
+    const cfg = getProfile(harness).mcpConfig;
+    const before = shapes[harness]!("ulr_t", "ulr_r");
+    const keys = { "uluops-tracker": "ulr_t", "uluops-registry": "ulr_r" };
+    expect(cfg.keys(before)).toEqual(keys);
+    expect(cfg.keys(cfg.merge(before, keys))).toEqual(keys);
+    expect(cfg.keys(cfg.merge({}, "ulr_one"))).toEqual({ "uluops-tracker": "ulr_one", "uluops-registry": "ulr_one" });
+  });
+
+  const plan = (t: string | undefined, r: string | undefined, force = false) => {
+    const p = planServerKeys({ "uluops-tracker": t, "uluops-registry": r }, "new", force);
+    return [p.keys["uluops-tracker"], p.keys["uluops-registry"], p.kept.length, p.replaced.length];
+  };
+  it.each([
+    ["different, one is this run's", plan("new", "r"), ["new", "r", 1, 0]],
+    ["different, neither is this run's", plan("t", "r"), ["t", "r", 2, 0]],
+    ["different, --replace-keys", plan("t", "r", true), ["new", "new", 0, 2]],
+    ["the same old key: a rotation", plan("t", "t"), ["new", "new", 0, 2]],
+    ["only one entry", plan(undefined, "r"), ["new", "new", 0, 1]],
+    ["none", plan(undefined, undefined), ["new", "new", 0, 0]],
+  ])("%s", (_n, got, want) => { expect(got).toEqual(want); });
+
+  it("through the CLI: kept and named without printing a key; --replace-keys writes both", async () => {
+    await inHome(async (home, setup) => {
+      const path = join(home, ".claude.json");
+      await writeFile(path, JSON.stringify(shapes["claude-code"]!("ulr_x", "ulr_publisher")));
+      const read = async () => getProfile("claude-code").mcpConfig.keys(JSON.parse(await readFile(path, "utf-8")));
+      const out = setup(...INSTALL);
+      expect(await read()).toEqual({ "uluops-tracker": "ulr_x", "uluops-registry": "ulr_publisher" });
+      expect(out).toMatch(/Not this run's key: uluops-registry \(--replace-keys/);
+      const forced = setup(...INSTALL, "--replace-keys");
+      expect(await read()).toEqual({ "uluops-tracker": "ulr_x", "uluops-registry": "ulr_x" });
+      expect(forced).toMatch(/Replaced a different API key in: uluops-registry/);
+      expect(out + forced).not.toContain("ulr_publisher");
     });
   }, 120_000);
 });

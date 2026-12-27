@@ -81,7 +81,12 @@ async function main(): Promise<void> {
     )
     .option(
       "--replace-newer",
-      "Overwrite installed agents and commands even when they are newer than the bundled ones (kept by default)",
+      "Overwrite installed agents and commands even when they are newer than the bundled ones, or are your own files under the same name (kept by default)",
+      false,
+    )
+    .option(
+      "--replace-keys",
+      "Write this run's API key to both MCP entries even when they hold different keys (kept by default)",
       false,
     )
     .option("--shell", "Write API key export to shell profile", false)
@@ -144,6 +149,7 @@ async function main(): Promise<void> {
     scope: string;
     localDefs: boolean;
     replaceNewer: boolean;
+    replaceKeys: boolean;
     shell: boolean;
     withCli?: boolean;
     cli: boolean;
@@ -279,6 +285,7 @@ async function main(): Promise<void> {
     scope,
     localDefs,
     replaceNewer: opts.replaceNewer,
+    replaceKeys: opts.replaceKeys,
     shell: opts.shell,
     withCli: opts.withCli,
     cli: opts.cli,

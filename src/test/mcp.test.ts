@@ -37,6 +37,8 @@ afterEach(() => {
 
 import {
   mergeUluopsMcp,
+  readMcpServerKeys,
+  type ClaudeConfig,
   removeUluopsMcp,
   readConfig,
   writeConfig,
@@ -56,7 +58,7 @@ describe("installMcp integration", () => {
       },
       mcpConfig: {
         read: readConfig,
-        merge: mergeUluopsMcp,
+        keys: (c: ClaudeConfig) => readMcpServerKeys(c.mcpServers, "env"), merge: mergeUluopsMcp,
         write: writeConfig,
       }
     } as unknown as HarnessProfile;
@@ -76,7 +78,7 @@ describe("installMcp for a harness that has never been started", () => {
       name: "codex",
       displayName: "Codex",
       paths: { globalMcpConfig: target() },
-      mcpConfig: { read: readConfig, merge: mergeUluopsMcp, remove: removeUluopsMcp, write: writeConfig },
+      mcpConfig: { read: readConfig, keys: (c: ClaudeConfig) => readMcpServerKeys(c.mcpServers, "env"), merge: mergeUluopsMcp, remove: removeUluopsMcp, write: writeConfig },
     }) as unknown as HarnessProfile;
 
   it("creates the config folder instead of failing with ENOENT", async () => {
@@ -97,7 +99,7 @@ describe("installMcp pin probe: a 404 fails, a network failure warns", () => {
       name: "claude-code",
       displayName: "Claude Code",
       paths: { globalMcpConfig: configPath },
-      mcpConfig: { read: readConfig, merge: mergeUluopsMcp, write: writeConfig },
+      mcpConfig: { read: readConfig, keys: (c: ClaudeConfig) => readMcpServerKeys(c.mcpServers, "env"), merge: mergeUluopsMcp, write: writeConfig },
     }) as unknown as HarnessProfile;
 
   it("npm answers 404 for the pin: throws, and writes nothing for the harness", async () => {
@@ -164,7 +166,7 @@ describe("installMcp local-scope integration", () => {
       },
       mcpConfig: {
         read: readConfig,
-        merge: mergeUluopsMcp,
+        keys: (c: ClaudeConfig) => readMcpServerKeys(c.mcpServers, "env"), merge: mergeUluopsMcp,
         write: writeConfig,
       },
     } as unknown as HarnessProfile;
@@ -202,7 +204,7 @@ describe("installMcp local-scope integration", () => {
       },
       mcpConfig: {
         read: readConfig,
-        merge: mergeUluopsMcp,
+        keys: (c: ClaudeConfig) => readMcpServerKeys(c.mcpServers, "env"), merge: mergeUluopsMcp,
         write: writeConfig,
       },
     } as unknown as HarnessProfile;
@@ -229,7 +231,7 @@ describe("installMcp local-scope integration", () => {
       },
       mcpConfig: {
         read: readConfig,
-        merge: mergeUluopsMcp,
+        keys: (c: ClaudeConfig) => readMcpServerKeys(c.mcpServers, "env"), merge: mergeUluopsMcp,
         write: writeConfig,
       },
     } as unknown as HarnessProfile;
@@ -252,7 +254,7 @@ describe("uninstallMcp integration", () => {
       },
       mcpConfig: {
         read: readConfig,
-        merge: mergeUluopsMcp,
+        keys: (c: ClaudeConfig) => readMcpServerKeys(c.mcpServers, "env"), merge: mergeUluopsMcp,
         remove: removeUluopsMcp,
         write: writeConfig,
       }

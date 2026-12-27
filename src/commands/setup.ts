@@ -86,7 +86,9 @@ interface RunSetupOpts {
    * CLI prompt is also suppressed downstream (no hook → no CLI gate).
    */
   noMetrics?: boolean;
-  /** Overwrite installed definitions that are newer than the bundled ones. */
+  /** Write this run's key to both MCP entries even when they hold different ones. */
+  replaceKeys?: boolean;
+  /** Overwrite installed files that are newer than the bundled ones or not those definitions. */
   replaceNewer?: boolean;
   /** Explicit registry username (slug). Set + confirmed non-interactively when provided. */
   username?: string;
@@ -217,7 +219,7 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
         (!existingHarness || existingHarness.partial != null);
       if (needsConflictCheck) {
         try {
-          await checkConflicts(profile, harnessOpts.localDefs, opts.replaceNewer);
+          await checkConflicts(profile, harnessOpts.localDefs, opts.replaceNewer, existingHarness);
         } catch (err) {
           if (err instanceof ConflictRejectedError) {
             perHarnessResults.push({
@@ -287,11 +289,13 @@ export async function runSetup(opts: RunSetupOpts): Promise<void> {
           profile,
           harnessOpts,
           existingHarness?.agents,
+          existingHarness?.fileHashes,
         );
         commandsResult = await installCommandsDefs(
           profile,
           harnessOpts,
           existingHarness?.commands,
+          existingHarness?.fileHashes,
         );
         skillsResult = await installSkillsDefs(
           profile,

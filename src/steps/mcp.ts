@@ -6,6 +6,7 @@ import { findProjectRoot } from "../lib/paths.js";
 import { atomicWrite } from "../lib/atomic-write.js";
 import { serialize } from "../lib/write-coordinator.js";
 import { warn } from "../lib/display.js";
+import { planServerKeys, type ServerName } from "../lib/server-keys.js";
 
 /**
  * Thrown by installMcp when npm answers 404 for a pinned MCP server version:
@@ -31,6 +32,10 @@ export interface McpResult {
   configPath: string;
   scope: "global" | "local";
   packageWarnings: string[];
+  /** Entries left with a key other than this run's, because the two entries held different keys. */
+  keptKeys: ServerName[];
+  /** Entries whose different key was overwritten. */
+  replacedKeys: ServerName[];
 }
 
 /** Write UluOps MCP server entries into a harness's config file. */
@@ -39,6 +44,7 @@ export async function installMcp(
   apiKey: string,
   scope: "global" | "local",
   dryRun: boolean,
+  replaceKeys = false,
 ): Promise<McpResult> {
   const configPath =
     scope === "global"
@@ -62,22 +68,24 @@ export async function installMcp(
   // Serialized read-merge-write: on profiles where the MCP config file is
   // also the hooks settings file (Gemini CLI), this cycle and the hook
   // install's cycle must never interleave.
-  await serialize(configPath, async () => {
+  const plan = await serialize(configPath, async () => {
     const config = await profile.mcpConfig.read(configPath);
-    const merged = profile.mcpConfig.merge(config, apiKey);
+    const planned = planServerKeys(profile.mcpConfig.keys(config), apiKey, replaceKeys);
+    const merged = profile.mcpConfig.merge(config, planned.keys);
     if (!dryRun) {
       // The harness may never have been started, so its config folder may not exist. Created
       // here, not in atomicWrite: uninstall writes too and must not create folders.
       await mkdir(dirname(configPath), { recursive: true });
       await profile.mcpConfig.write(configPath, merged);
     }
+    return planned;
   });
 
   if (scope === "local" && !dryRun) {
     await addToGitignore(profile.paths.localMcpConfig);
   }
 
-  return { configPath, scope, packageWarnings };
+  return { configPath, scope, packageWarnings, keptKeys: plan.kept, replacedKeys: plan.replaced };
 }
 
 /** Remove UluOps MCP server entries from the harness config. */

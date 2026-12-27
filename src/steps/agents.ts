@@ -10,11 +10,11 @@ export interface AgentsResult {
   skipped: number;
   removed: number;
   files: string[];
-  /** Installed definitions newer than the bundled ones, left as they were. */
+  /** Installed files newer than the bundled ones, or not those definitions at all, left as they were. */
   kept: NewerDefinition[];
   /** Files replaced although they had the bundled version: edited, or rendered differently. */
   replacedSameVersion: string[];
-  /** Newer files overwritten because of --replace-newer. */
+  /** The same two kinds, overwritten. */
   replacedNewer: NewerDefinition[];
   /**
    * Per-file copy failures. The loop continues past errors so a single bad
@@ -33,6 +33,7 @@ export async function installAgents(
   dryRun: boolean,
   existingManifestAgents?: string[],
   replaceNewer = false,
+  previousHashes: Record<string, string> = {},
 ): Promise<AgentsResult> {
   const srcDir = join(ASSETS_DIR, profile.name, "agents");
   const destDir = localDefs
@@ -68,6 +69,7 @@ export async function installAgents(
       const result = await copyDefinition(join(srcDir, file), join(destDir, file), {
         dryRun,
         replaceNewer,
+        record: { recorded: existingManifestAgents?.includes(file) ?? false, hash: previousHashes[`agents/${file}`] },
       });
       if (result.action === "kept") {
         kept.push({ file, installed: result.installed, bundled: result.bundled });

@@ -170,8 +170,8 @@ Plain and direct. Say what you think.
 ## Source
 
 **Schema:** https://uluops.ai/schemas/adl/v1.21.0/agent.json
-**Definition:** https://api.uluops.ai/api/v1/registry/definitions/agent/open-analyst@0.1.2
-**Runtime:** https://api.uluops.ai/api/v1/registry/definitions/agent/open-analyst@0.1.2/render
+**Definition:** https://api.uluops.ai/api/v1/registry/definitions/agent/open-analyst@0.1.3
+**Runtime:** https://api.uluops.ai/api/v1/registry/definitions/agent/open-analyst@0.1.3/render
 
 ---
-*Generated from ADL v1.21.0 | Agent: open-analyst v0.1.2*
+*Generated from ADL v1.21.0 | Agent: open-analyst v0.1.3*
